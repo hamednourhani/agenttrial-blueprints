@@ -8,7 +8,5 @@ spec:
   run:
     command: [python, /opt/stage/smoke.py]
     env:
-      PACKAGE: app
-      TARGET: "app:create_system"
       EXPECT_METHOD: handle
       TIMEOUT_SECONDS: "30"

@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import os
 
-from common import env_int, workspace, write_feedback, write_result
+from common import env_int, system_setting, workspace, write_feedback, write_result
 from lpy.python_callable import PythonCallableSmokeCheck
 
 
 def main() -> None:
     ws = workspace()
     config = {
-        "package_name": os.environ["PACKAGE"],
-        "target": os.environ["TARGET"],
+        "package_name": system_setting("PACKAGE", "app"),
+        "target": system_setting("TARGET", "app:create_system"),
         "expect_method": os.environ.get("EXPECT_METHOD", "handle") or None,
         "timeout_seconds": env_int("TIMEOUT_SECONDS", 30),
     }

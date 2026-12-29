@@ -212,3 +212,22 @@ def test_an_agent_with_no_budget_set_has_no_limit(tmp_path: Path) -> None:
     ws = _workspace(tmp_path)
     result = _run("agent.py", ws, AGENT="stub", STUB_SCRIPT="stub_script.json", AGENT_API_KEY="x")
     assert result["status"] == "pass"
+
+
+def test_system_facts_come_from_the_env_first_then_the_suite_file_then_the_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sys.path.insert(0, str(PROGRAMS))
+    import common
+
+    ws = tmp_path / "ws"
+    (ws / "settings").mkdir(parents=True)
+    monkeypatch.setenv("AGENTTRIAL_WORKSPACE", str(ws))
+    for name in ("PACKAGE", "TARGET"):
+        monkeypatch.delenv(name, raising=False)
+    assert common.system_setting("PACKAGE", "app") == "app"
+    (ws / "settings" / "system.json").write_text('{"PACKAGE": "shop"}', encoding="utf-8")
+    assert common.system_setting("PACKAGE", "app") == "shop"
+    assert common.system_setting("TARGET", "app:create_system") == "app:create_system"
+    monkeypatch.setenv("PACKAGE", "from_the_arm")
+    assert common.system_setting("PACKAGE", "app") == "from_the_arm"

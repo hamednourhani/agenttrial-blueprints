@@ -14,3 +14,5 @@ spec:
     to: prompts
   - from: files/checks
     to: checks
+  - from: files/settings
+    to: settings

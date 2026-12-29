@@ -54,7 +54,7 @@ agenttrial run   --runs-root <runs folder> --experiment try-01 --arm stub --yes
 
 `build` checks the suite against `needs`, freezes a snapshot of both, builds the images and checks your machine. `run` then only runs. For a real model: build an arm from `treatment-templates/model`, export `AGENT_API_KEY`, and build and run that arm.
 
-Settings of the check stages: `PACKAGE`, `TARGET` (the factory, for example `app:create_system`), `TIMEOUT_SECONDS`. A treatment changes any stage setting for one arm under `stages.<stage>.run.env`.
+Facts about the program the agent writes (`PACKAGE`, `TARGET` as the factory, for example `app:create_system`, and `INVARIANT_HOOK`) belong to the suite, not to an arm: the suite supplies them in `settings/system.json` (mapped with `files`, see `needs` in `blueprint.yaml`), and only the smoke check and the gate read that folder. Missing values default to `app` and `app:create_system`. `TIMEOUT_SECONDS` is a stage setting. A treatment may still override any value for one arm under `stages.<stage>.run.env`, which wins over the file.
 
 ## The settings of each stage
 
@@ -69,7 +69,7 @@ Settings of the check stages: `PACKAGE`, `TARGET` (the factory, for example `app
 | `agent` | `MAX_RESPONSE_TOKENS`, `STEP_CAP`, `REQUEST_TIMEOUT`, `PROVIDER_RETRIES` | per-turn limits |
 | `agent` | `STUB_SCRIPT` | the script file for `AGENT=stub`, relative to the workspace |
 | `agent` | host variable `AGENT_API_KEY` | the key; listed under `run.pass_env`, so export it in your shell (the stub treatment sets `pass_env: []` and needs none) |
-| `smoke`, `gate` | `PACKAGE`, `TARGET`, `TIMEOUT_SECONDS` | which package and factory to check |
+| `smoke`, `gate` | `TIMEOUT_SECONDS` (and `PACKAGE`, `TARGET`, `INVARIANT_HOOK` from the suite's `settings/system.json`) | which package and factory to check |
 | `smoke` | `EXPECT_METHOD` | a method the built object must have |
 | `gate` | `INVARIANT_HOOK` | an optional `file.py:function` run after the scenarios |
 

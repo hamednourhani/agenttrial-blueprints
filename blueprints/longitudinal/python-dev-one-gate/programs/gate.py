@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import sys
 
-from common import env_int, jsonable, workspace, write_feedback, write_result
+from common import env_int, jsonable, system_setting, workspace, write_feedback, write_result
 from lpy.feedback import FeedbackFormatter
 from lpy.python_subprocess import PythonSubprocessGate
 from lpy.scrubber import PathScrubber
@@ -14,10 +14,10 @@ from lpy.scrubber import PathScrubber
 def main() -> None:
     ws = workspace()
     task_id = os.environ["AGENTTRIAL_UNIT"]
-    hook = os.environ.get("INVARIANT_HOOK", "").strip() or None
+    hook = system_setting("INVARIANT_HOOK") or None
     config = {
-        "package_name": os.environ["PACKAGE"],
-        "target": os.environ["TARGET"],
+        "package_name": system_setting("PACKAGE", "app"),
+        "target": system_setting("TARGET", "app:create_system"),
         "scenarios_dir": "scenarios",
         "timeout_seconds": env_int("TIMEOUT_SECONDS", 30),
         "invariant_hook": hook,

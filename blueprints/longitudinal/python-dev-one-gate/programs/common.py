@@ -16,6 +16,20 @@ def result_dir() -> Path:
     return Path(os.environ.get("AGENTTRIAL_RESULT_DIR", "/result"))
 
 
+def system_setting(name: str, default: str = "") -> str:
+    """A fact about the system under test: stage env first (an arm may override), then the suite's
+    `settings/system.json`, then the default."""
+    raw = os.environ.get(name, "").strip()
+    if raw:
+        return raw
+    path = workspace() / "settings" / "system.json"
+    if path.is_file():
+        value = json.loads(path.read_text(encoding="utf-8")).get(name, "")
+        if str(value).strip():
+            return str(value).strip()
+    return default
+
+
 def env_int(name: str, default: int) -> int:
     raw = os.environ.get(name, "").strip()
     return int(raw) if raw else default
