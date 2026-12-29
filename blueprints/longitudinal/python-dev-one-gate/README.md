@@ -90,7 +90,7 @@ Facts about the program the agent writes (`PACKAGE`, `TARGET` as the factory, fo
 | `agent` | `AGENT` | `direct_api` (a model) or `stub` (replay a script) |
 | `agent` | `MODEL`, `BASE_URL` | the model name and the OpenAI-compatible endpoint (required for `direct_api`) |
 | `agent` | `TEMPERATURE`, `REASONING_EFFORT` | sampling and reasoning level (empty means the provider default) |
-| `agent` | `PRICE_INPUT_UNCACHED`, `PRICE_INPUT_CACHED`, `PRICE_OUTPUT` | USD per 1M tokens; all three give a cost in the report, otherwise `n/a` |
+| `agent` | `PRICE_INPUT_UNCACHED`, `PRICE_INPUT_CACHED`, `PRICE_OUTPUT` | USD per 1M tokens; all three give a `cost` column in the report; without them there is none |
 | `agent` | `MAX_RESPONSE_TOKENS`, `STEP_CAP`, `REQUEST_TIMEOUT`, `PROVIDER_RETRIES` | per-turn limits |
 | `agent` | `STUB_SCRIPT` | the script file for `AGENT=stub`, relative to the workspace |
 | `agent` | host variable `AGENT_API_KEY` | the key; listed under `run.pass_env`, so export it in your shell (the stub treatment sets `pass_env: []` and needs none) |
@@ -103,11 +103,11 @@ Context for an arm: put files in the arm folder and list them under `files:` in 
 ## More things you can change
 
 - **More or fewer tries:** `max_tries` in `flows/default.yaml`, or `--max-tries` on a run (the loop is the runner's own mechanism, so this one is a flag).
-- **Add a judge or any other stage:** add a stage file and list it in the flow (or in a treatment, to test it as an arm).
+- **Add a judge or any other stage:** add a stage file and list it in the flow. To compare with and without it, give one arm `enabled: false` for that stage.
 - **Token budget per task:** `MAX_TASK_TOKENS` in the agent stage's `env` (set to 20 million in the stage file; a treatment may change it). The agent stage counts its own use across tries. When the budget is used up, a try ends with a `fail` and no model call, and the loop runs out its tries. The runner itself has no token limit.
 
 ## Extend it
 
-- **Add a stage** (a judge, a linter, a report): add `stages/<name>.yaml`, list it in `flows/default.yaml` with the folders it may read and write, and say which environment it runs in. An arm can also add or turn off a stage by itself.
+- **Add a stage** (a judge, a linter, a report): add `stages/<name>.yaml`, list it in `flows/default.yaml` with the folders it may read and write, and say which environment it runs in. An arm cannot add a stage; it can only turn one off (`enabled: false`), so a new stage goes in the flow first.
 - **Change a setting** for one arm without touching the blueprint: use a treatment.
 - **Make a variant:** copy this folder under a new name (and a new `name` in `blueprint.yaml`), change the files, and `agenttrial build` it. The tool never learns your stage names.

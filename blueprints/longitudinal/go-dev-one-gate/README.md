@@ -85,6 +85,6 @@ How to build and start the program the agent writes (`BUILD_COMMAND`, `RUN_COMMA
 
 ## Extend it
 
-- **Add a stage** (a judge, a linter, a report): add `stages/<name>.yaml`, list it in `flows/default.yaml` with the folders it may read and write, and say which environment it runs in. An arm can also add or turn off a stage by itself.
+- **Add a stage** (a judge, a linter, a report): add `stages/<name>.yaml`, list it in `flows/default.yaml` with the folders it may read and write, and say which environment it runs in. An arm cannot add a stage; it can only turn one off (`enabled: false`), so a new stage goes in the flow first.
 - **Change a setting** for one arm without touching the blueprint: use a treatment.
 - **Make a variant:** copy this folder under a new name (and a new `name` in `blueprint.yaml`), change the files, and `agenttrial build` it. The tool never learns your stage names.
