@@ -18,11 +18,11 @@ Each folder has its own README with the flow diagram, the stages and how to exte
 ```
 agenttrial build --suite examples/python-dev-one-gate \
     --blueprint blueprints/longitudinal/python-dev-one-gate \
-    --runs-root <runs folder> --experiment try-01 --arm stub
+    --runs-root <runs folder> --experiment try-01
 agenttrial run --runs-root <runs folder> --experiment try-01 --arm stub --yes
 ```
 
-`build` takes the root folder of one blueprint (yours or one from here), checks your suite against it, freezes a snapshot of both, builds the images and checks your machine. `run` then only runs. The `stub` arm of an example suite is free: no model, no key.
+`build` takes the root folder of one blueprint (yours or one from here), checks your suite against it, freezes a snapshot of both, builds the images of every stage and checks your machine; it is done once per experiment. `run` then runs an arm (the first run of an arm freezes its folder). The `stub` arm of an example suite is free: no model, no key.
 
 Example suites for each blueprint are in `examples/`. Real suites are in the agenttrial-suites repository.
 

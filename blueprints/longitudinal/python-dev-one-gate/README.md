@@ -48,11 +48,11 @@ A suite holds only the content (tasks, hidden scenarios, brief); this blueprint 
 
 ```
 agenttrial build --suite examples/python-dev-one-gate --blueprint blueprints/longitudinal/python-dev-one-gate \
-    --runs-root <runs folder> --experiment try-01 --arm stub
+    --runs-root <runs folder> --experiment try-01
 agenttrial run   --runs-root <runs folder> --experiment try-01 --arm stub --yes
 ```
 
-`build` checks the suite against `needs`, freezes a snapshot of both, builds the images and checks your machine. `run` then only runs. For a real model: build an arm from `treatment-templates/model`, export `AGENT_API_KEY`, and build and run that arm.
+`build` checks the suite against `needs`, freezes a snapshot of both, builds the images of every stage and checks your machine; it is done once per experiment. `run` then runs an arm, and the first run of an arm freezes its folder. For a real model: copy `treatment-templates/model` to an arm folder, export `AGENT_API_KEY`, and run it with `--arm <name> --treatment <folder>`.
 
 Facts about the program the agent writes (`PACKAGE`, `TARGET` as the factory, for example `app:create_system`, and `INVARIANT_HOOK`) belong to the suite, not to an arm: the suite supplies them in `settings/system.json` (mapped with `files`, see `needs` in `blueprint.yaml`), and only the smoke check and the gate read that folder. Missing values default to `app` and `app:create_system`. `TIMEOUT_SECONDS` is a stage setting. A treatment may still override any value for one arm under `stages.<stage>.run.env`, which wins over the file.
 

@@ -50,11 +50,11 @@ A suite holds only the content (tasks, hidden scenarios, brief); this blueprint 
 
 ```
 agenttrial build --suite examples/java-dev-one-gate --blueprint blueprints/longitudinal/java-dev-one-gate \
-    --runs-root <runs folder> --experiment try-01 --arm stub
+    --runs-root <runs folder> --experiment try-01
 agenttrial run   --runs-root <runs folder> --experiment try-01 --arm stub --yes
 ```
 
-`build` checks the suite against `needs`, freezes a snapshot of both, builds the images and checks your machine. `run` then only runs. For a real model: build an arm from `treatment-templates/model`, export `AGENT_API_KEY`, and build and run that arm.
+`build` checks the suite against `needs`, freezes a snapshot of both, builds the images of every stage and checks your machine; it is done once per experiment. `run` then runs an arm, and the first run of an arm freezes its folder. For a real model: copy `treatment-templates/model` to an arm folder, export `AGENT_API_KEY`, and run it with `--arm <name> --treatment <folder>`.
 
 How to build and start the program the agent writes (`BUILD_COMMAND`, `RUN_COMMAND`) belongs to the suite: it supplies them in `settings/system.json` (mapped with `files`, see `needs`), and only the smoke check and the gate read that folder. Missing values fall back to this blueprint's defaults. `TIMEOUT_SECONDS` and `STEP_TIMEOUT_SECONDS` are stage settings. A treatment changes any stage setting for one arm under `stages.<stage>.run.env`.
 
