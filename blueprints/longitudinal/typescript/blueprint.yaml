@@ -1,5 +1,0 @@
-kind: Blueprint
-version: v1
-name: longitudinal-typescript
-spec:
-  description: "TypeScript: the same flow for a TypeScript program, checked by driving the built program."

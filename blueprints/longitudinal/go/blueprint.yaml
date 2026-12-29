@@ -1,5 +1,0 @@
-kind: Blueprint
-version: v1
-name: longitudinal-go
-spec:
-  description: "Go: the same flow for a Go program, checked by driving the built program."

@@ -1,5 +1,0 @@
-kind: Blueprint
-version: v1
-name: longitudinal-java
-spec:
-  description: "Java (Gradle): the same flow for a Java program, checked by driving the built program."
