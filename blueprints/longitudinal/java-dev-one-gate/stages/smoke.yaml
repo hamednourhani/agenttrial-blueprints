@@ -13,7 +13,6 @@
         "smoke"
       ],
       "env": {
-        "BUILD_COMMAND": "gradle --offline --no-daemon -q classes",
         "TIMEOUT_SECONDS": "300"
       }
     }

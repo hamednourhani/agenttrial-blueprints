@@ -22,7 +22,9 @@ from fake_endpoint import completion, serve, tool_call_message
 ROOT = Path(__file__).resolve().parents[1]
 PROGRAMS = ROOT / "blueprints/longitudinal/python-dev-one-gate/programs"
 EXAMPLE = ROOT / "examples/python-dev-one-gate"
-SCRIPT = json.loads((EXAMPLE / "treatments/stub/stub/script.json").read_text(encoding="utf-8"))
+SCRIPT = json.loads(
+    (EXAMPLE / "treatments/stub/stub/script.json").read_text(encoding="utf-8")
+)
 FILES = {t["task_id"]: t["files"] for t in SCRIPT["tasks"]}
 CHECK_ENV = {"PACKAGE": "app", "TARGET": "app:create_system", "TIMEOUT_SECONDS": "30"}
 KEY_VALUE = "loopback-key-value-0001"
@@ -58,7 +60,9 @@ def _run(program: str, ws: Path, **env: str) -> dict[str, Any]:
         check=False,
     )
     assert proc.returncode == 0, proc.stderr
-    return json.loads((ws.parent / "result" / "result.json").read_text(encoding="utf-8"))
+    return json.loads(
+        (ws.parent / "result" / "result.json").read_text(encoding="utf-8")
+    )
 
 
 def _write_solution(ws: Path, task: str = "task_01") -> None:
@@ -70,7 +74,9 @@ def _write_solution(ws: Path, task: str = "task_01") -> None:
 
 def test_the_stub_agent_writes_the_scripted_files(tmp_path: Path) -> None:
     ws = _workspace(tmp_path)
-    result = _run("agent.py", ws, AGENT="stub", STUB_SCRIPT="stub_script.json", AGENT_API_KEY="x")
+    result = _run(
+        "agent.py", ws, AGENT="stub", STUB_SCRIPT="stub_script.json", AGENT_API_KEY="x"
+    )
     assert result["status"] == "pass"
     assert (ws / "code" / "app" / "__init__.py").is_file()
     assert (ws / "agent-state" / "messages.json").is_file()
@@ -88,11 +94,15 @@ def test_smoke_gate_and_metrics_pass_on_a_correct_solution(tmp_path: Path) -> No
     assert metrics["details"]["baseline"]["total_files"] > 0
 
 
-def test_gate_fails_with_feedback_and_never_shows_scenario_files(tmp_path: Path) -> None:
+def test_gate_fails_with_feedback_and_never_shows_scenario_files(
+    tmp_path: Path,
+) -> None:
     ws = _workspace(tmp_path)
     _write_solution(ws)
     init = ws / "code" / "app" / "__init__.py"
-    init.write_text(init.read_text(encoding="utf-8").replace("ok", "no"), encoding="utf-8")
+    init.write_text(
+        init.read_text(encoding="utf-8").replace("ok", "no"), encoding="utf-8"
+    )
     gate = _run("gate.py", ws, **CHECK_ENV)
     assert gate["status"] == "fail"
     feedback = (ws / "feedback" / "gate" / "feedback.md").read_text(encoding="utf-8")
@@ -106,14 +116,22 @@ def test_smoke_fails_when_the_package_does_not_import(tmp_path: Path) -> None:
     (ws / "code" / "app" / "__init__.py").write_text("def broken(:\n", encoding="utf-8")
     smoke = _run("smoke.py", ws, **CHECK_ENV)
     assert smoke["status"] == "fail"
-    assert (ws / "feedback" / "smoke" / "feedback.md").read_text(encoding="utf-8").strip()
+    assert (
+        (ws / "feedback" / "smoke" / "feedback.md").read_text(encoding="utf-8").strip()
+    )
 
 
-def _solving_model(body: dict[str, Any], _headers: dict[str, str]) -> tuple[int, dict[str, Any]]:
+def _solving_model(
+    body: dict[str, Any], _headers: dict[str, str]
+) -> tuple[int, dict[str, Any]]:
     if body["messages"][-1]["role"] == "tool":
         return 200, completion({"role": "assistant", "content": "done"})
-    calls: list[tuple[str, dict[str, Any]]] = [("read_file", {"path": "docs/missing.md"})]
-    calls += [("write_file", {"path": p, "content": c}) for p, c in FILES["task_01"].items()]
+    calls: list[tuple[str, dict[str, Any]]] = [
+        ("read_file", {"path": "docs/missing.md"})
+    ]
+    calls += [
+        ("write_file", {"path": p, "content": c}) for p, c in FILES["task_01"].items()
+    ]
     return 200, completion(tool_call_message(calls))
 
 
@@ -142,7 +160,9 @@ def test_the_direct_api_agent_works_over_loopback_http(tmp_path: Path) -> None:
 def test_a_provider_error_is_an_error_not_a_failure(tmp_path: Path) -> None:
     ws = _workspace(tmp_path)
 
-    def _always_500(_b: dict[str, Any], _h: dict[str, str]) -> tuple[int, dict[str, Any]]:
+    def _always_500(
+        _b: dict[str, Any], _h: dict[str, str]
+    ) -> tuple[int, dict[str, Any]]:
         return 500, {"error": {"message": "boom"}}
 
     with serve(_always_500) as endpoint:
@@ -160,7 +180,11 @@ def test_a_provider_error_is_an_error_not_a_failure(tmp_path: Path) -> None:
 def test_round_two_without_the_saved_conversation_fails_loudly(tmp_path: Path) -> None:
     ws = _workspace(tmp_path)
     with serve(_solving_model) as endpoint:
-        proc_env = {"MODEL": "m", "BASE_URL": endpoint.base_url, "AGENT_API_KEY": KEY_VALUE}
+        proc_env = {
+            "MODEL": "m",
+            "BASE_URL": endpoint.base_url,
+            "AGENT_API_KEY": KEY_VALUE,
+        }
         with pytest.raises(AssertionError, match="cannot restore the conversation"):
             _run("agent.py", ws, AGENTTRIAL_ROUND="2", **proc_env)
 
@@ -168,7 +192,9 @@ def test_round_two_without_the_saved_conversation_fails_loudly(tmp_path: Path) -
 def test_round_two_continues_the_saved_conversation(tmp_path: Path) -> None:
     ws = _workspace(tmp_path)
 
-    def _says_done(_b: dict[str, Any], _h: dict[str, str]) -> tuple[int, dict[str, Any]]:
+    def _says_done(
+        _b: dict[str, Any], _h: dict[str, str]
+    ) -> tuple[int, dict[str, Any]]:
         return 200, completion({"role": "assistant", "content": "done"})
 
     with serve(_says_done) as endpoint:
@@ -176,7 +202,9 @@ def test_round_two_continues_the_saved_conversation(tmp_path: Path) -> None:
         _run("agent.py", ws, **env)
         feedback = ws / "feedback" / "gate"
         feedback.mkdir(parents=True)
-        (feedback / "feedback.md").write_text("1. [step_mismatch] task_01:x", encoding="utf-8")
+        (feedback / "feedback.md").write_text(
+            "1. [step_mismatch] task_01:x", encoding="utf-8"
+        )
         _run("agent.py", ws, AGENTTRIAL_ROUND="2", **env)
         second = endpoint.requests[-1]["messages"]
     roles = [m["role"] for m in second]
@@ -188,7 +216,9 @@ def test_round_two_continues_the_saved_conversation(tmp_path: Path) -> None:
 def test_the_agent_keeps_its_own_token_budget_across_rounds(tmp_path: Path) -> None:
     ws = _workspace(tmp_path)
 
-    def _says_done(_b: dict[str, Any], _h: dict[str, str]) -> tuple[int, dict[str, Any]]:
+    def _says_done(
+        _b: dict[str, Any], _h: dict[str, str]
+    ) -> tuple[int, dict[str, Any]]:
         return 200, completion({"role": "assistant", "content": "done"})
 
     with serve(_says_done) as endpoint:
@@ -199,18 +229,24 @@ def test_the_agent_keeps_its_own_token_budget_across_rounds(tmp_path: Path) -> N
             "MAX_TASK_TOKENS": "100",
         }
         first = _run("agent.py", ws, **env)
-        spent = json.loads((ws / "agent-state" / "spent.json").read_text(encoding="utf-8"))
+        spent = json.loads(
+            (ws / "agent-state" / "spent.json").read_text(encoding="utf-8")
+        )
         calls_after_first = len(endpoint.requests)
         second = _run("agent.py", ws, AGENTTRIAL_ROUND="2", **env)
         calls_after_second = len(endpoint.requests)
     assert first["status"] == "pass" and spent == {"unit": "task_01", "tokens": 120}
     assert second["status"] == "fail" and "MAX_TASK_TOKENS" in second["summary"]
-    assert calls_after_second == calls_after_first  # a used-up budget makes no model call
+    assert (
+        calls_after_second == calls_after_first
+    )  # a used-up budget makes no model call
 
 
 def test_an_agent_with_no_budget_set_has_no_limit(tmp_path: Path) -> None:
     ws = _workspace(tmp_path)
-    result = _run("agent.py", ws, AGENT="stub", STUB_SCRIPT="stub_script.json", AGENT_API_KEY="x")
+    result = _run(
+        "agent.py", ws, AGENT="stub", STUB_SCRIPT="stub_script.json", AGENT_API_KEY="x"
+    )
     assert result["status"] == "pass"
 
 
@@ -226,7 +262,9 @@ def test_system_facts_come_from_the_env_first_then_the_suite_file_then_the_defau
     for name in ("PACKAGE", "TARGET"):
         monkeypatch.delenv(name, raising=False)
     assert common.system_setting("PACKAGE", "app") == "app"
-    (ws / "settings" / "system.json").write_text('{"PACKAGE": "shop"}', encoding="utf-8")
+    (ws / "settings" / "system.json").write_text(
+        '{"PACKAGE": "shop"}', encoding="utf-8"
+    )
     assert common.system_setting("PACKAGE", "app") == "shop"
     assert common.system_setting("TARGET", "app:create_system") == "app:create_system"
     monkeypatch.setenv("PACKAGE", "from_the_arm")

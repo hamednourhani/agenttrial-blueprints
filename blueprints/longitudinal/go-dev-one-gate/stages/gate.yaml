@@ -13,8 +13,6 @@
         "gate"
       ],
       "env": {
-        "BUILD_COMMAND": "go build -o \"$OUT/app\" .",
-        "RUN_COMMAND": "\"$OUT/app\"",
         "TIMEOUT_SECONDS": "180",
         "STEP_TIMEOUT_SECONDS": "10"
       }

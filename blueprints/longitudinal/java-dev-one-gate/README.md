@@ -56,7 +56,7 @@ agenttrial run   --runs-root <runs folder> --experiment try-01 --arm stub --yes
 
 `build` checks the suite against `needs`, freezes a snapshot of both, builds the images and checks your machine. `run` then only runs. For a real model: build an arm from `treatment-templates/model`, export `AGENT_API_KEY`, and build and run that arm.
 
-Settings of the check stages: `BUILD_COMMAND`, `RUN_COMMAND`, `TIMEOUT_SECONDS`, `STEP_TIMEOUT_SECONDS`. A treatment changes any stage setting for one arm under `stages.<stage>.run.env`.
+How to build and start the program the agent writes (`BUILD_COMMAND`, `RUN_COMMAND`) belongs to the suite: it supplies them in `settings/system.json` (mapped with `files`, see `needs`), and only the smoke check and the gate read that folder. Missing values fall back to this blueprint's defaults. `TIMEOUT_SECONDS` and `STEP_TIMEOUT_SECONDS` are stage settings. A treatment changes any stage setting for one arm under `stages.<stage>.run.env`.
 
 ## Extend it
 

@@ -13,7 +13,6 @@
         "smoke"
       ],
       "env": {
-        "BUILD_COMMAND": "go build -o \"$OUT/app\" .",
         "TIMEOUT_SECONDS": "180"
       }
     }

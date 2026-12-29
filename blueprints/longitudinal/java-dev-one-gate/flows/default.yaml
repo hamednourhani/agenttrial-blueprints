@@ -11,10 +11,10 @@ spec:
             read: [task.md, prompts, feedback]
             write: [code, agent-state]
           - stage: smoke
-            read: [code]
+            read: [code, settings]
             write: [feedback/smoke]
           - stage: gate
-            read: [code, checks]
+            read: [code, checks, settings]
             write: [feedback/gate]
     - stage: metrics
       read: [code]

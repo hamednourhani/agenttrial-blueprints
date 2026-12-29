@@ -9,3 +9,4 @@ spec:
   needs:
     prompts: the public brief the agent reads before every task
     checks: the hidden scenarios, read only by the gate
+    settings: system.json with BUILD_COMMAND and RUN_COMMAND (how to build and start the program the agent writes), read by the smoke check and the gate

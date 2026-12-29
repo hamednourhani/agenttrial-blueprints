@@ -4,13 +4,14 @@
 `python check.py gate`   builds it, then for every active scenario starts a fresh process and
                          speaks JSON lines on its stdin and stdout, comparing strictly.
 
-Standard library only. Settings come from the stage's environment variables:
+Standard library only. Settings come from the stage's environment variables, then from the
+suite's `settings/system.json`, then from DEFAULTS below:
   BUILD_COMMAND   shell command that builds the program (cwd: a writable copy of the code;
                   $OUT is a fresh folder for build outputs)
   RUN_COMMAND     shell command that starts the built program (gate only; same cwd and $OUT)
   TIMEOUT_SECONDS whole-stage budget (default 120)   STEP_TIMEOUT_SECONDS per reply (default 10)
 The same scenario files work for every language. Never reads anything but the workspace folders
-the flow mounts: `code`, `checks`.
+the flow mounts: `code`, `checks`, `settings`.
 """
 
 from __future__ import annotations
@@ -26,6 +27,12 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Any
+
+# What this blueprint builds and runs when the suite says nothing else.
+DEFAULTS = {
+    "BUILD_COMMAND": "gradle --offline --no-daemon -q classes",
+    "RUN_COMMAND": "java -cp build/classes/java/main Main",
+}
 
 MAX_FIELD = 512
 MAX_SHOWN = 15
@@ -76,9 +83,23 @@ def clean_env(out: str) -> dict[str, str]:
 # ---- building ------------------------------------------------------------------------
 
 
+def setting(name: str) -> str:
+    """How to build or run the program: the stage env first (an arm may override), then the
+    suite's `settings/system.json`, then this blueprint's default."""
+    raw = os.environ.get(name, "").strip()
+    if raw:
+        return raw
+    path = workspace() / "settings" / "system.json"
+    if path.is_file():
+        value = str(json.loads(path.read_text(encoding="utf-8")).get(name, "")).strip()
+        if value:
+            return value
+    return DEFAULTS.get(name, "")
+
+
 def build(src: Path, out: str, timeout: float) -> tuple[str, str] | None:
     """Run BUILD_COMMAND in `src`. Returns (kind, text) when it fails, else None."""
-    command = os.environ.get("BUILD_COMMAND", "").strip()
+    command = setting("BUILD_COMMAND")
     if not command:
         return None
     try:
@@ -317,7 +338,7 @@ def gate() -> None:
             failures = [failure(kind, sc, None, "the program builds", text) for sc in active]
         else:
             env, deadline = clean_env(out), time.monotonic() + timeout
-            command = os.environ["RUN_COMMAND"]
+            command = setting("RUN_COMMAND")
             for sc in active:
                 found = run_scenario(sc, command, src, env, step_timeout, deadline)
                 if found:

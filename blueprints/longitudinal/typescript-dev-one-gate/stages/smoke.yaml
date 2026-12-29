@@ -13,7 +13,6 @@
         "smoke"
       ],
       "env": {
-        "BUILD_COMMAND": "node -e \"require('node:module').stripTypeScriptTypes(require('node:fs').readFileSync('src/main.ts','utf8'))\"",
         "TIMEOUT_SECONDS": "120"
       }
     }

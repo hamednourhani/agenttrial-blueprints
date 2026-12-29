@@ -13,8 +13,6 @@
         "gate"
       ],
       "env": {
-        "BUILD_COMMAND": "gradle --offline --no-daemon -q classes",
-        "RUN_COMMAND": "java -cp build/classes/java/main Main",
         "TIMEOUT_SECONDS": "300",
         "STEP_TIMEOUT_SECONDS": "10"
       }

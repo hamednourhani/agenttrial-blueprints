@@ -49,9 +49,20 @@ for line in sys.stdin:
 """
 
 
-def _check(tmp: Path, mode: str, program: str, **env: str) -> tuple[dict, str]:
+def _check(
+    tmp: Path,
+    mode: str,
+    program: str,
+    settings: dict[str, str] | None = None,
+    **env: str,
+) -> tuple[dict, str]:
     ws = tmp / "ws"
     (ws / "code").mkdir(parents=True)
+    if settings is not None:
+        (ws / "settings").mkdir()
+        (ws / "settings" / "system.json").write_text(
+            json.dumps(settings), encoding="utf-8"
+        )
     (ws / "code" / "prog.py").write_text(program, encoding="utf-8")
     shutil.copytree(EXAMPLE / "files/checks", ws / "checks")
     result = tmp / "result"
@@ -60,6 +71,7 @@ def _check(tmp: Path, mode: str, program: str, **env: str) -> tuple[dict, str]:
         "AGENTTRIAL_WORKSPACE": str(ws),
         "AGENTTRIAL_RESULT_DIR": str(result),
         "AGENTTRIAL_UNIT": "task_01",
+        "BUILD_COMMAND": "true",
         "RUN_COMMAND": f"{sys.executable} prog.py",
         "TIMEOUT_SECONDS": "30",
         "STEP_TIMEOUT_SECONDS": "5",
@@ -67,7 +79,10 @@ def _check(tmp: Path, mode: str, program: str, **env: str) -> tuple[dict, str]:
     }
     program_path = FAMILY / "go-dev-one-gate/programs/check.py"
     proc = subprocess.run(
-        [sys.executable, str(program_path), mode], env=full, capture_output=True, check=False
+        [sys.executable, str(program_path), mode],
+        env=full,
+        capture_output=True,
+        check=False,
     )
     assert proc.returncode == 0, proc.stderr.decode()
     name = "gate" if mode == "gate" else "smoke"
@@ -77,7 +92,9 @@ def _check(tmp: Path, mode: str, program: str, **env: str) -> tuple[dict, str]:
 
 def test_the_gate_passes_a_program_that_answers_every_scenario(tmp_path: Path) -> None:
     result, feedback = _check(tmp_path, "gate", GOOD_PROGRAM)
-    assert result["status"] == "pass" and result["summary"] == "3/3 active scenarios pass"
+    assert (
+        result["status"] == "pass" and result["summary"] == "3/3 active scenarios pass"
+    )
     assert feedback == ""
 
 
@@ -97,11 +114,15 @@ def test_types_are_compared_strictly(tmp_path: Path) -> None:
     assert "task_01:create_and_fetch_item" in result["details"]["failed_ids"]
 
 
-def test_a_failed_build_fails_every_scenario_and_the_smoke_check(tmp_path: Path) -> None:
+def test_a_failed_build_fails_every_scenario_and_the_smoke_check(
+    tmp_path: Path,
+) -> None:
     result, feedback = _check(
         tmp_path / "g", "gate", GOOD_PROGRAM, BUILD_COMMAND="echo bad >&2; exit 3"
     )
-    assert result["status"] == "fail" and result["details"]["failure_kinds"] == ["boot_syntax"]
+    assert result["status"] == "fail" and result["details"]["failure_kinds"] == [
+        "boot_syntax"
+    ]
     assert "build failed (exit 3)" in feedback
     smoke, text = _check(tmp_path / "s", "smoke", GOOD_PROGRAM, BUILD_COMMAND="exit 1")
     assert smoke["status"] == "fail" and "Smoke check failed (boot_syntax)" in text
@@ -110,17 +131,41 @@ def test_a_failed_build_fails_every_scenario_and_the_smoke_check(tmp_path: Path)
 
 
 def test_a_program_that_never_answers_times_out(tmp_path: Path) -> None:
-    result, _ = _check(tmp_path, "gate", "import time\ntime.sleep(30)\n", STEP_TIMEOUT_SECONDS="1")
+    result, _ = _check(
+        tmp_path, "gate", "import time\ntime.sleep(30)\n", STEP_TIMEOUT_SECONDS="1"
+    )
     assert result["details"]["failure_kinds"] == ["timeout"]
 
 
 @pytest.mark.parametrize("lang", LANGS)
 def test_each_example_suite_validates_against_its_blueprint(lang: str) -> None:
-    blueprint, example = FAMILY / f"{lang}-dev-one-gate", ROOT / f"examples/{lang}-dev-one-gate"
+    blueprint, example = (
+        FAMILY / f"{lang}-dev-one-gate",
+        ROOT / f"examples/{lang}-dev-one-gate",
+    )
     assert (blueprint / "images/checks/Dockerfile").is_file()
     assert (blueprint / "images/agent/Dockerfile").is_file()
     env = (blueprint / "environments/checks-image.yaml").read_text(encoding="utf-8")
-    assert f"agenttrial-{lang}-dev-one-gate-checks:dev" in env and "images/checks/Dockerfile" in env
+    assert (
+        f"agenttrial-{lang}-dev-one-gate-checks:dev" in env
+        and "images/checks/Dockerfile" in env
+    )
     args = [str(example), "--blueprint", str(blueprint)]
     assert main(["validate", *args]) == 0
     assert main(["validate", *args, "--arm", "stub"]) == 0
+
+
+def test_how_to_run_the_program_comes_from_the_suite_settings_when_the_stage_sets_nothing(
+    tmp_path: Path,
+) -> None:
+    settings = {"RUN_COMMAND": f"{sys.executable} prog.py"}
+    result, _ = _check(
+        tmp_path, "gate", GOOD_PROGRAM, settings=settings, RUN_COMMAND=""
+    )
+    assert result["status"] == "pass"
+
+
+def test_a_stage_value_wins_over_the_suite_settings(tmp_path: Path) -> None:
+    settings = {"RUN_COMMAND": "false"}
+    result, _ = _check(tmp_path, "gate", GOOD_PROGRAM, settings=settings)
+    assert result["status"] == "pass"
