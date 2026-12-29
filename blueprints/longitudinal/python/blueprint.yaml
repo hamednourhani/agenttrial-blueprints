@@ -1,0 +1,5 @@
+kind: Blueprint
+version: v1
+name: longitudinal-python
+spec:
+  description: "Python: a model writes a Python package task by task; a black-box gate checks it."
