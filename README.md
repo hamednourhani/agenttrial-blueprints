@@ -41,3 +41,11 @@ examples/
 Tools find a blueprint by its `blueprint.yaml`, so families and variants can nest as deep as they need. Names are unique across the repository, and they say what the blueprint does (not only the language).
 
 **Each blueprint is self-contained.** It carries its own programs and images and depends on no other blueprint. Copying code between blueprints is accepted, to keep them independent.
+
+## Tests
+
+```
+uv run --project <agenttrial checkout> pytest tests
+```
+
+They run the stage programs the way an image runs them (no Docker) and check that each example suite validates against its blueprint.
