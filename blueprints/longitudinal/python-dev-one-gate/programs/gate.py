@@ -40,7 +40,10 @@ def main() -> None:
     }
     status = "pass" if res.passed else "fail"
     write_result(
-        status, f"{res.active_passed}/{res.active_total} active scenarios pass", jsonable(details)
+        status,
+        f"{res.active_passed}/{res.active_total} active scenarios pass",
+        jsonable(details),
+        {"regressions": len(regressions)},  # failed scenarios of earlier tasks, per run
     )
     sys.exit(0)
 

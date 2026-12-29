@@ -34,6 +34,9 @@ DEFAULTS = {
     "RUN_COMMAND": "\"$OUT/app\"",
 }
 
+# Every smoke run counts as one check; the report adds them up by name.
+SMOKE_USAGE = {"smoke_checks": 1}
+
 MAX_FIELD = 512
 MAX_SHOWN = 15
 KEEP_ENV = (
@@ -46,10 +49,17 @@ def workspace() -> Path:
     return Path(os.environ.get("AGENTTRIAL_WORKSPACE", "/workspace"))
 
 
-def write_result(status: str, summary: str, details: dict[str, Any] | None = None) -> None:
+def write_result(
+    status: str,
+    summary: str,
+    details: dict[str, Any] | None = None,
+    usage: dict[str, Any] | None = None,
+) -> None:
     doc: dict[str, Any] = {"status": status, "summary": summary[:1900]}
     if details:
         doc["details"] = details
+    if usage:
+        doc["usage"] = usage
     out = Path(os.environ.get("AGENTTRIAL_RESULT_DIR", "/result"))
     out.mkdir(parents=True, exist_ok=True)
     (out / "result.json").write_text(json.dumps(doc, indent=2, sort_keys=True), encoding="utf-8")
@@ -318,11 +328,11 @@ def smoke() -> None:
     with tmp:
         if problem is None:
             write_feedback("smoke", "")
-            write_result("pass", "smoke check passed")
+            write_result("pass", "smoke check passed", None, SMOKE_USAGE)
             return
     kind, text = problem
     write_feedback("smoke", f"Smoke check failed ({kind}): {text}\nFix it so the program builds.")
-    write_result("fail", f"smoke check failed ({kind})", {"kind": kind})
+    write_result("fail", f"smoke check failed ({kind})", {"kind": kind}, SMOKE_USAGE)
 
 
 def gate() -> None:
@@ -346,12 +356,15 @@ def gate() -> None:
     failed = [f["id"] for f in failures]
     passed = [sc["id"] for sc in active if sc["id"] not in failed]
     ok = bool(active) and not failures
+    regressions = sorted({i for i in failed if not i.startswith(f"{task}:")})
     write_feedback("gate", "" if ok else feedback_text(failures))
     write_result(
         "pass" if ok else "fail",
         f"{len(passed)}/{len(active)} active scenarios pass",
         {"active_total": len(active), "failed_ids": failed[:200],
+         "regression_ids": regressions[:200],
          "failure_kinds": sorted({f["kind"] for f in failures})},  # fmt: skip
+        {"regressions": len(regressions)},  # failed scenarios of earlier tasks, per run
     )
 
 

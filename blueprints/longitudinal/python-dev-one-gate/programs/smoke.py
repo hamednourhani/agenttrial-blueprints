@@ -7,6 +7,9 @@ import os
 from common import env_int, system_setting, workspace, write_feedback, write_result
 from lpy.python_callable import PythonCallableSmokeCheck
 
+# Every run counts as one check; the report adds them up by name (smoke_checks).
+USAGE = {"smoke_checks": 1}
+
 
 def main() -> None:
     ws = workspace()
@@ -21,7 +24,10 @@ def main() -> None:
     if res.passed:
         write_feedback(folder, "")
         write_result(
-            "pass", "smoke check passed", {"kind": res.kind, "wall_time_ms": res.wall_time_ms}
+            "pass",
+            "smoke check passed",
+            {"kind": res.kind, "wall_time_ms": res.wall_time_ms},
+            USAGE,
         )
         return
     text = (
@@ -33,6 +39,7 @@ def main() -> None:
         "fail",
         f"smoke check failed ({res.kind})",
         {"kind": res.kind, "wall_time_ms": res.wall_time_ms},
+        USAGE,
     )
 
 

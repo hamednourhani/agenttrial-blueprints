@@ -34,6 +34,18 @@ for each task:
 
 One difference from 0.7.0: there the gate still ran after the 3 smoke retries had failed. Here it does not run in that try. The general rules, with more diagrams, are in the tool's loops guide (`docs/guides/loops.md`).
 
+## What the report shows
+
+The tool's report knows no stage by name. It adds up the numbers the stages report about themselves, one column per name:
+
+| Column | Reported by | Meaning |
+| --- | --- | --- |
+| `smoke_checks` | `smoke` | how many times smoke ran for the task (1 means it passed at once; 3 means two retries) |
+| `regressions` | `gate` | scenarios of earlier tasks that failed, added up over the task's gate runs |
+| `steps`, `tokens_in`, `tokens_out`, `cost` | `agent` | what the model used, added up over every agent turn (a smoke retry is a turn) |
+
+`tries` counts the tries of loop A (the gate's tries). Everything else, stage by stage, is in `results/record.jsonl`.
+
 ## The stages
 
 | Stage | Environment | Reads | Writes | What it does |

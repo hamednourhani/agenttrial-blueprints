@@ -98,6 +98,16 @@ def test_the_gate_passes_a_program_that_answers_every_scenario(tmp_path: Path) -
     assert feedback == ""
 
 
+def test_smoke_and_gate_report_numbers_the_report_adds_up(tmp_path: Path) -> None:
+    smoke, _ = _check(tmp_path / "s", "smoke", GOOD_PROGRAM)
+    assert smoke["usage"] == {"smoke_checks": 1}
+    never_right = 'import sys\nfor line in sys.stdin:\n    print(\'{"ok": false, "error": {"code": "X"}}\', flush=True)\n'
+    gate, _ = _check(tmp_path / "g", "gate", never_right, AGENTTRIAL_UNIT="task_02")
+    regressions = gate["details"]["regression_ids"]
+    assert regressions and all(not i.startswith("task_02:") for i in regressions)
+    assert gate["usage"] == {"regressions": len(regressions)}
+
+
 def test_the_gate_fails_a_wrong_answer_with_capped_feedback(tmp_path: Path) -> None:
     wrong = GOOD_PROGRAM.replace('"status": "ok"', '"status": "fine"')
     result, feedback = _check(tmp_path, "gate", wrong)

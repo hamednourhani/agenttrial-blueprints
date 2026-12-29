@@ -110,6 +110,20 @@ def test_gate_fails_with_feedback_and_never_shows_scenario_files(
     assert "scenarios/" not in feedback
 
 
+def test_smoke_and_gate_report_numbers_the_report_adds_up(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path)
+    _write_solution(ws, "task_02")
+    smoke = _run("smoke.py", ws, **CHECK_ENV)
+    assert smoke["usage"] == {"smoke_checks": 1}
+    init = ws / "code" / "app" / "__init__.py"
+    init.write_text(init.read_text(encoding="utf-8").replace("ok", "no"), encoding="utf-8")
+    gate = _run("gate.py", ws, AGENTTRIAL_UNIT="task_02", **CHECK_ENV)
+    assert gate["status"] == "fail"
+    regressions = gate["details"]["regression_ids"]
+    assert regressions and all(not i.startswith("task_02:") for i in regressions)
+    assert gate["usage"] == {"regressions": len(regressions)}
+
+
 def test_smoke_fails_when_the_package_does_not_import(tmp_path: Path) -> None:
     ws = _workspace(tmp_path)
     (ws / "code" / "app").mkdir()
