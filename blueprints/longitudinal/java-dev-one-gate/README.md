@@ -6,22 +6,33 @@ Toolchain in the checks image: Java 21 with Gradle 8 (`gradle classes`, offline,
 
 ## The flow
 
-```
-for each task:                                   (per task, then once at the end)
+This is the 0.7.0 behavior as two loops: a small one for the smoke check inside the per-task loop.
 
-  +--------------------- loop: up to 10 tries, ends when all of them pass ------------+
-  |                                                                                     |
-  |   agent -----> smoke -----> gate -----+                                             |
-  |     ^         (does it build?)  (hidden scenarios, all tasks so far)                |
-  |     |                                 | fail: the gate's feedback goes to the agent |
-  |     +---------------------------------+  in the next try                          |
-  +-------------------------------------------------------------------------------------+
-        |
-        v
-     metrics   (file and line counts; they never decide anything)
+```
+for each task:
+
+  loop A: up to 10 tries, ends when the gate passes
+  |
+  |   loop B: up to 4 tries (the first turn and 3 retries), ends when smoke passes
+  |   |   agent -----> smoke (does it build?)
+  |   |     ^             |
+  |   |     +-------------+  smoke fails: its message goes back to the agent
+  |   |
+  |   gate (hidden scenarios, all tasks so far)
+  |      |
+  |      +--> gate fails: its feedback goes to the agent in the next try of A
+  |
+  v  gate passes
+  metrics   (file and line counts; they never decide anything)
 ```
 
-A stage that does not pass sends the loop back to the agent at once: a failing smoke check means the gate does not run in that try. Every try, passed or not, uses one of the loop's tries. The general rules, with diagrams, are in the tool's loops guide (`docs/guides/loops.md`).
+- **Smoke fails:** the agent fixes it with the smoke message, up to 3 more times, and the gate does not run yet. These fixes do not use a try of loop A.
+- **Smoke still fails after 4 tries:** loop B has run out, so it counts as one failed try of loop A. Loop A starts its next try from the agent, and loop B starts again from try 1. The gate does not run in that try.
+- **Gate fails:** loop A starts its next try. The agent reads the gate's feedback, and loop B starts again from try 1.
+- **Gate passes:** the task is done, its code is saved, and the next task starts with fresh tries.
+- **Loop A runs out of tries:** the task stalls and the run stops (exit 6). Run the same command to resume.
+
+One difference from 0.7.0: there the gate still ran after the 3 smoke retries had failed. Here it does not run in that try. The general rules, with more diagrams, are in the tool's loops guide (`docs/guides/loops.md`).
 
 ## The stages
 
