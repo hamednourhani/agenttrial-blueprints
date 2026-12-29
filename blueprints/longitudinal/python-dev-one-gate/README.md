@@ -7,12 +7,12 @@ A model builds a Python package (a class with `handle(request)` that the gate ca
 ```
 for each task:                                   (per task, then once at the end)
 
-  +--------------------- loop: up to 10 rounds, stops when the gate passes ------------+
+  +--------------------- loop: up to 10 tries, stops when the gate passes ------------+
   |                                                                                     |
   |   agent -----> smoke -----> gate -----+                                             |
   |     ^         (does it build?)  (hidden scenarios, all tasks so far)                |
   |     |                                 | fail: the gate's feedback goes to the agent |
-  |     +---------------------------------+  in the next round                          |
+  |     +---------------------------------+  in the next try                          |
   +-------------------------------------------------------------------------------------+
         |
         v
@@ -77,9 +77,9 @@ Context for an arm: put files in the arm folder and list them under `files:` in 
 
 ## More things you can change
 
-- **More or fewer rounds:** `max_rounds` in `flows/default.yaml`, or `--max-rounds` on a run (the loop is the runner's own mechanism, so this one is a flag).
+- **More or fewer tries:** `max_tries` in `flows/default.yaml`, or `--max-tries` on a run (the loop is the runner's own mechanism, so this one is a flag).
 - **Add a judge or any other stage:** add a stage file and list it in the flow (or in a treatment, to test it as an arm).
-- **Token budget per task:** `MAX_TASK_TOKENS` in the agent stage's `env` (set to 20 million in the stage file; a treatment may change it). The agent stage counts its own use across rounds. When the budget is used up, a round ends with a `fail` and no model call, and the loop runs out its rounds. The runner itself has no token limit.
+- **Token budget per task:** `MAX_TASK_TOKENS` in the agent stage's `env` (set to 20 million in the stage file; a treatment may change it). The agent stage counts its own use across tries. When the budget is used up, a try ends with a `fail` and no model call, and the loop runs out its tries. The runner itself has no token limit.
 
 ## Extend it
 

@@ -4,7 +4,7 @@ name: default
 spec:
   task:
     - loop:
-        max_rounds: 10
+        max_tries: 10
         decides: gate
         stages:
           - stage: agent

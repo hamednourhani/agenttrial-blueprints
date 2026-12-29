@@ -3,7 +3,7 @@ version: v1
 name: python-dev-one-gate
 title: Python, development flow with one gate
 spec:
-  description: "A model builds a Python package task by task. Each task loops agent, smoke check, gate until the gate passes or the rounds run out; metrics run after the loop."
+  description: "A model builds a Python package task by task. Each task loops agent, smoke check, gate until the gate passes or the tries run out; metrics run after the loop."
   flow: default
   task_file: task.md
   needs:

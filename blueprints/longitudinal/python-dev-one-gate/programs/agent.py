@@ -1,7 +1,7 @@
-"""Agent stage: one model turn per round, with the same six file tools and prompt as 0.7.0.
+"""Agent stage: one model turn per try, with the same six file tools and prompt as 0.7.0.
 
 Configured only by environment variables. AGENT=stub replays a script for offline runs.
-The conversation is kept between rounds of one task in the agent-state folder.
+The conversation is kept between tries of one task in the agent-state folder.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ def _feedback_prompt(ws: Path) -> str:
         path = ws / "feedback" / name / "feedback.md"
         if path.is_file() and path.read_text(encoding="utf-8").strip():
             parts.append(path.read_text(encoding="utf-8").strip())
-    return "\n\n".join(parts) or "The previous round did not pass. Review your work and fix it."
+    return "\n\n".join(parts) or "The previous try did not pass. Review your work and fix it."
 
 
 def _context_blocks(ws: Path) -> tuple[tuple[str, str], ...]:
@@ -85,7 +85,7 @@ def _build_agent(ws: Path) -> Any:
 
 
 def _spent(state: Path, unit: str) -> int:
-    """Tokens this task has used in earlier rounds (this stage keeps its own count)."""
+    """Tokens this task has used in earlier tries (this stage keeps its own count)."""
     path = state / "spent.json"
     if not path.is_file():
         return 0
@@ -124,7 +124,7 @@ def _request(ws: Path, unit: str, rnd: int, prompt: str, left: int | None) -> Ag
 
 
 def _restore_history(agent: Any, state: Path, unit: str, rnd: int) -> None:
-    """Give the agent its conversation back for rounds 2 and later of the same task.
+    """Give the agent its conversation back for tries 2 and later of the same task.
 
     A missing or foreign history fails loudly: continuing with a fresh conversation would
     silently change what is being measured.
@@ -133,7 +133,7 @@ def _restore_history(agent: Any, state: Path, unit: str, rnd: int) -> None:
         return
     path = state / "messages.json"
     if not path.is_file():
-        why = "cannot restore the conversation for this round (history file missing)"
+        why = "cannot restore the conversation for this try (history file missing)"
         raise RuntimeError(why)
     saved = json.loads(path.read_text(encoding="utf-8"))
     if saved.get("unit") != unit:
@@ -188,11 +188,11 @@ def _report(res: AgentResult) -> None:
 
 def main() -> None:
     ws = workspace()
-    unit, rnd = os.environ["AGENTTRIAL_UNIT"], env_int("AGENTTRIAL_ROUND", 1)
+    unit, rnd = os.environ["AGENTTRIAL_UNIT"], env_int("AGENTTRIAL_TRY", 1)
     prompt = (ws / "task.md").read_text(encoding="utf-8") if rnd == 1 else _feedback_prompt(ws)
     state = ws / "agent-state"
     left = _tokens_left(state, unit)
-    if left == 0:  # this stage's own budget is used up: no model call, the loop ends by its rounds
+    if left == 0:  # this stage's own budget is used up: no model call, the loop ends by its tries
         write_result("fail", "the task token budget (MAX_TASK_TOKENS) is used up", {}, {})
         return
     agent = _build_agent(ws)

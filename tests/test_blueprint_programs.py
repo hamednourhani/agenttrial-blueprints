@@ -47,7 +47,7 @@ def _run(program: str, ws: Path, **env: str) -> dict[str, Any]:
         "AGENTTRIAL_WORKSPACE": str(ws),
         "AGENTTRIAL_RESULT_DIR": str(ws.parent / "result"),
         "AGENTTRIAL_UNIT": "task_01",
-        "AGENTTRIAL_ROUND": "1",
+        "AGENTTRIAL_TRY": "1",
         "PYTHONDONTWRITEBYTECODE": "1",
         **env,
     }
@@ -177,7 +177,7 @@ def test_a_provider_error_is_an_error_not_a_failure(tmp_path: Path) -> None:
     assert result["status"] == "error"
 
 
-def test_round_two_without_the_saved_conversation_fails_loudly(tmp_path: Path) -> None:
+def test_try_two_without_the_saved_conversation_fails_loudly(tmp_path: Path) -> None:
     ws = _workspace(tmp_path)
     with serve(_solving_model) as endpoint:
         proc_env = {
@@ -186,10 +186,10 @@ def test_round_two_without_the_saved_conversation_fails_loudly(tmp_path: Path) -
             "AGENT_API_KEY": KEY_VALUE,
         }
         with pytest.raises(AssertionError, match="cannot restore the conversation"):
-            _run("agent.py", ws, AGENTTRIAL_ROUND="2", **proc_env)
+            _run("agent.py", ws, AGENTTRIAL_TRY="2", **proc_env)
 
 
-def test_round_two_continues_the_saved_conversation(tmp_path: Path) -> None:
+def test_try_two_continues_the_saved_conversation(tmp_path: Path) -> None:
     ws = _workspace(tmp_path)
 
     def _says_done(
@@ -205,7 +205,7 @@ def test_round_two_continues_the_saved_conversation(tmp_path: Path) -> None:
         (feedback / "feedback.md").write_text(
             "1. [step_mismatch] task_01:x", encoding="utf-8"
         )
-        _run("agent.py", ws, AGENTTRIAL_ROUND="2", **env)
+        _run("agent.py", ws, AGENTTRIAL_TRY="2", **env)
         second = endpoint.requests[-1]["messages"]
     roles = [m["role"] for m in second]
     assert roles == ["system", "user", "assistant", "user"]
@@ -213,7 +213,7 @@ def test_round_two_continues_the_saved_conversation(tmp_path: Path) -> None:
     assert "Task" in second[1]["content"] or "task" in second[1]["content"].lower()
 
 
-def test_the_agent_keeps_its_own_token_budget_across_rounds(tmp_path: Path) -> None:
+def test_the_agent_keeps_its_own_token_budget_across_tries(tmp_path: Path) -> None:
     ws = _workspace(tmp_path)
 
     def _says_done(
@@ -233,7 +233,7 @@ def test_the_agent_keeps_its_own_token_budget_across_rounds(tmp_path: Path) -> N
             (ws / "agent-state" / "spent.json").read_text(encoding="utf-8")
         )
         calls_after_first = len(endpoint.requests)
-        second = _run("agent.py", ws, AGENTTRIAL_ROUND="2", **env)
+        second = _run("agent.py", ws, AGENTTRIAL_TRY="2", **env)
         calls_after_second = len(endpoint.requests)
     assert first["status"] == "pass" and spent == {"unit": "task_01", "tokens": 120}
     assert second["status"] == "fail" and "MAX_TASK_TOKENS" in second["summary"]

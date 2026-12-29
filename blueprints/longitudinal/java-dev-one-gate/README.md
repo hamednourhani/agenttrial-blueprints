@@ -9,12 +9,12 @@ Toolchain in the checks image: Java 21 with Gradle 8 (`gradle classes`, offline,
 ```
 for each task:                                   (per task, then once at the end)
 
-  +--------------------- loop: up to 10 rounds, stops when the gate passes ------------+
+  +--------------------- loop: up to 10 tries, stops when the gate passes ------------+
   |                                                                                     |
   |   agent -----> smoke -----> gate -----+                                             |
   |     ^         (does it build?)  (hidden scenarios, all tasks so far)                |
   |     |                                 | fail: the gate's feedback goes to the agent |
-  |     +---------------------------------+  in the next round                          |
+  |     +---------------------------------+  in the next try                          |
   +-------------------------------------------------------------------------------------+
         |
         v
