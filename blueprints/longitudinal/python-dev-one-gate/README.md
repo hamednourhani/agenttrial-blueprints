@@ -7,7 +7,7 @@ A model builds a Python package (a class with `handle(request)` that the gate ca
 ```
 for each task:                                   (per task, then once at the end)
 
-  +--------------------- loop: up to 10 tries, stops when the gate passes ------------+
+  +--------------------- loop: up to 10 tries, ends when all of them pass ------------+
   |                                                                                     |
   |   agent -----> smoke -----> gate -----+                                             |
   |     ^         (does it build?)  (hidden scenarios, all tasks so far)                |
@@ -19,13 +19,15 @@ for each task:                                   (per task, then once at the end
      metrics   (file and line counts; they never decide anything)
 ```
 
+A stage that does not pass sends the loop back to the agent at once: a failing smoke check means the gate does not run in that try. Every try, passed or not, uses one of the loop's tries. The general rules, with diagrams, are in the tool's loops guide (`docs/guides/loops.md`).
+
 ## The stages
 
 | Stage | Environment | Reads | Writes | What it does |
 | --- | --- | --- | --- | --- |
 | `agent` | `agent-image` (network on) | the task, the brief, the gate's feedback | `code`, `agent-state` | A model edits the code with six file tools. Needs the host variable `AGENT_API_KEY`; the free `stub` arm of an example suite replays a fixed answer instead. |
 | `smoke` | `checks-image` (no network) | `code` | `feedback/smoke` | Does the program build and start? |
-| `gate` | `checks-image` (no network) | `code`, `checks` | `feedback/gate` | Runs the hidden scenarios of every task so far. Its status decides the loop. |
+| `gate` | `checks-image` (no network) | `code`, `checks` | `feedback/gate` | Runs the hidden scenarios of every task so far. If it does not pass, the loop starts its next try. |
 | `metrics` | `checks-image` (no network) | `code` | nothing | Counts files and lines. Never gates. |
 
 ## What is in this folder

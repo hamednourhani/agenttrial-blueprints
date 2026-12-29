@@ -5,7 +5,6 @@ spec:
   task:
     - loop:
         max_tries: 10
-        decides: gate
         stages:
           - stage: agent
             read: [task.md, prompts, feedback]
