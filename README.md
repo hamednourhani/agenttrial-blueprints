@@ -9,11 +9,12 @@ A **blueprint** is the machinery of one kind of experiment: the flow (which stag
 | Blueprint | What it does |
 | --- | --- |
 | [`longitudinal/python-dev-one-gate`](blueprints/longitudinal/python-dev-one-gate/) | A model builds a Python package task by task; one gate re-runs the hidden scenarios of every task so far. |
+| [`longitudinal/python-dev-judge-gate`](blueprints/longitudinal/python-dev-judge-gate/) | The Python blueprint with an LLM judge before the gate. The judge only records; compare it with the gate afterwards. |
 | [`longitudinal/go-dev-one-gate`](blueprints/longitudinal/go-dev-one-gate/) | The same for a Go program. |
 | [`longitudinal/java-dev-one-gate`](blueprints/longitudinal/java-dev-one-gate/) | The same for a Java (Gradle) program. |
 | [`longitudinal/typescript-dev-one-gate`](blueprints/longitudinal/typescript-dev-one-gate/) | The same for a TypeScript program. |
 
-All four share one flow: the agent and a build check ("smoke") repeat on their own up to 4 times, then the gate runs, and the whole group repeats up to 10 times until the gate passes. Metrics run once per task.
+The four `*-dev-one-gate` blueprints share one flow (the judge blueprint adds one stage before the gate): the agent and a build check ("smoke") repeat on their own up to 4 times, then the gate runs, and the whole group repeats up to 10 times until the gate passes. Metrics run once per task.
 
 ```text
 for each task:

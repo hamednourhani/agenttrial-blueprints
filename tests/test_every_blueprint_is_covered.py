@@ -18,7 +18,10 @@ ROOT = Path(__file__).resolve().parents[1]
 FAMILY = ROOT / "blueprints/longitudinal"
 BLUEPRINTS = sorted(d.name for d in FAMILY.iterdir() if d.is_dir())
 # blueprints whose programs are not check.py, and the test file that runs them
-OWN_TESTS = {"python-dev-one-gate": "tests/test_blueprint_programs.py"}
+OWN_TESTS = {
+    "python-dev-one-gate": "tests/test_blueprint_programs.py",
+    "python-dev-judge-gate": "tests/test_judge_blueprint.py",
+}
 
 
 @pytest.mark.parametrize("name", BLUEPRINTS)
