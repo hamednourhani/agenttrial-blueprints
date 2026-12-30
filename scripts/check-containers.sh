@@ -66,6 +66,20 @@ PY
 )"
     [ -z "$ast_problem" ] || problems+=" $ast_problem;"
   fi
+  # TypeScript only: the opt-in type check (treatment-templates/model-typed) in the real image,
+  # on one program that is fine, one with a type error and one with syntax Node cannot strip
+  if [ "$lang" = typescript ]; then
+    template="$blueprint/treatment-templates/model-typed/treatment.yaml"
+    command="$(grep -m1 'BUILD_COMMAND:' "$template" | sed -e 's/^[^"]*"//' -e 's/"$//' -e 's/\\"/"/g')"
+    image="$(grep -m1 '^  image:' "$blueprint/environments/checks-image.yaml" | sed 's/^  image: *//')"
+    fixtures="$PWD/tests/fixtures/typescript-typecheck"
+    run_typed() { docker run --rm -v "$fixtures/$1:/w:ro" -w /w "$image" sh -c "$command" 2>&1; }
+    run_typed ok >/dev/null 2>&1 || problems+=" the type check rejects a correct program;"
+    for bad in typeerr enum; do
+      if out="$(run_typed "$bad")"; then problems+=" the type check accepts the $bad program;"
+      elif ! grep -q "error TS" <<<"$out"; then problems+=" the $bad failure has no 'error TS' line;"; fi
+    done
+  fi
   if [ -n "$problems" ]; then
     echo "FAIL:$problems"; failed=1
   else

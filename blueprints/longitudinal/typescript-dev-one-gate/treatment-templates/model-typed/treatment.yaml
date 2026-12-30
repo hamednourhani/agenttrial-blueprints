@@ -1,0 +1,31 @@
+kind: Treatment
+version: v6
+name: model-typed
+spec:
+  description: "Template: like `model`, and the smoke check and the gate also type-check the code (tsc --strict) before the program runs. Copy this folder, rename it to your arm name, set `name` to the same, and fill in the values."
+  stages:
+    agent:
+      run:
+        env:
+          MODEL: "CHANGE-ME"
+          BASE_URL: "https://CHANGE-ME.example/v1"
+          # Optional: prices per million tokens, so the report can show a cost.
+          # PRICE_INPUT_UNCACHED: "0.15"
+          # PRICE_INPUT_CACHED: "0.003"
+          # PRICE_OUTPUT: "0.6"
+          # TEMPERATURE: "0.0"   # a number, or "none" to send no temperature (reasoning models); empty is an error
+    # A real type check (0.4.0). Both stages build the program, so both get the same command. It
+    # fails the smoke check on type errors and on syntax Node cannot strip (enum, parameter
+    # properties). Without this the default only strips the types of src/main.ts. An arm with this
+    # command is a different experiment from one without it: do not compare their tries.
+    smoke:
+      run:
+        env:
+          BUILD_COMMAND: "tsc --noEmit --strict --target es2022 --module nodenext --moduleResolution nodenext --skipLibCheck --allowImportingTsExtensions --erasableSyntaxOnly --types node --typeRoots /usr/local/lib/node_modules/@types $(find src -name \"*.ts\")"
+    gate:
+      run:
+        env:
+          BUILD_COMMAND: "tsc --noEmit --strict --target es2022 --module nodenext --moduleResolution nodenext --skipLibCheck --allowImportingTsExtensions --erasableSyntaxOnly --types node --typeRoots /usr/local/lib/node_modules/@types $(find src -name \"*.ts\")"
+  # Optional: files copied into the agent's workspace, for example a context guide.
+  # files:
+  #   - {from: context, to: prompts/context}

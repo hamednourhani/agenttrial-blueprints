@@ -4,6 +4,20 @@ Release versions of the blueprints in this repository. Each blueprint folder has
 
 An experiment keeps a frozen copy of its blueprint: a newer version here never changes a run that already exists.
 
+## [0.4.0]
+
+### Added
+
+- **An opt-in TypeScript type check.** The TypeScript checks image now has the TypeScript compiler (5.9.3) and `@types/node` (24.19.5), pinned. The new treatment template `treatment-templates/model-typed` sets `BUILD_COMMAND` of the smoke check and the gate to a strict `tsc --noEmit` (with `--erasableSyntaxOnly`, so syntax that Node cannot strip fails too). A type error fails the smoke check with the compiler's message and loop B retries.
+- `scripts/check-containers.sh` runs the type check in the real image on three fixtures (a good program, a type error, an enum) and fails if it accepts a bad one or rejects the good one.
+
+### Notes
+
+- **The default did not change.** Without the template the TypeScript blueprint builds exactly as in 0.1.0 to 0.3.0 (types stripped, `src/main.ts` only), a test pins that command, and the Go, Java and Python blueprints are untouched. Earlier TypeScript runs stay comparable with new runs that do not use the template.
+- An arm with the type check is a different experiment from one without it: do not compare their tries or costs.
+- The final code of both arms of exp06 passes the strict check with 0 errors, so the check would not have changed those results; the intermediate tries were not checked.
+- The checks image is bigger (the compiler) and has to be rebuilt once.
+
 ## [0.3.0]
 
 ### Added
