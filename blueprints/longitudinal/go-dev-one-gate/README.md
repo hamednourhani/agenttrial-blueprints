@@ -23,7 +23,7 @@ for each task:
   |      +--> gate fails: its feedback goes to the agent in the next try of A
   |
   v  gate passes
-  metrics   (file and line counts; they never decide anything)
+  metrics   (file and line counts, function sizes and complexity; they never decide anything)
 ```
 
 - **Smoke fails:** the agent fixes it with the smoke message, up to 3 more times, and the gate does not run yet. These fixes do not use a try of loop A.
@@ -55,7 +55,7 @@ The tool's report knows no stage by name. It adds up the numbers the stages repo
 | `agent` | `agent-image` (network on) | the task, the brief (`prompts`), and the feedback of the smoke check and the gate | `code`, `agent-state` | A model edits the code with six file tools. Needs the host variable `AGENT_API_KEY`; the free `stub` arm of an example suite replays a fixed answer instead. |
 | `smoke` | `checks-image` (no network) | `code`, `settings` | `feedback/smoke` | Does the program build? It runs `BUILD_COMMAND` and nothing else; it does not start the program. |
 | `gate` | `checks-image` (no network) | `code`, `checks`, `settings` | `feedback/gate` | Runs the hidden scenarios of every task so far. If it does not pass, the loop starts its next try. |
-| `metrics` | `checks-image` (no network) | `code` | nothing | Counts files, lines and files per extension. Nothing else (no structure analysis). Never gates. |
+| `metrics` | `checks-image` (no network) | `code` | nothing | Counts files, lines and files per extension, and reads every `.go` file with Go's own parser (`astmetrics.go`, run with `go run`, no network) for module sizes, function sizes and complexity, under `go_ast`. Adds about 13 seconds per task (the helper is compiled each time). Never gates. Its numbers are in the stage's `result.json` and `results/record.jsonl`, not in `REPORT.md` (the report only adds up `usage`). They are `module_count`, `total_loc`, `max_module_loc`, `function_count`, `max_function_loc`, `max_cc`, `avg_cc` and a few more, with the names of the Python blueprint. |
 
 ## What is in this folder
 
