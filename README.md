@@ -1,41 +1,76 @@
 # agenttrial-blueprints
 
-Ready-made blueprints for [agenttrial](https://github.com/hamednourhani/agenttrial). A blueprint is the machinery of one kind of experiment: the flow, the stage files, the environment files, the programs the stages run and the Dockerfiles of their images. A suite holds only the content (tasks, hidden checks, brief) and names the blueprint it runs on.
+Ready-made blueprints for [agenttrial](https://github.com/hamednourhani/agenttrial), each with a small example suite and a free arm, so you can run a real experiment without writing a flow.
+
+A **blueprint** is the machinery of one kind of experiment: the flow (which stages run, in what order, with which loops), the stage files, where each stage runs, the programs the stages run and the Dockerfiles of their images. A **suite** holds only the content (tasks, hidden checks, brief) and names the blueprint it runs on. The `agenttrial` tool knows no stage by name: everything in this repository is data and programs you can read, copy and change.
 
 ## The blueprints
 
 | Blueprint | What it does |
 | --- | --- |
-| `longitudinal/python-dev-one-gate` | A model builds a Python package task by task; one gate re-runs the hidden scenarios of every task so far. |
-| `longitudinal/go-dev-one-gate` | The same for a Go program. |
-| `longitudinal/java-dev-one-gate` | The same for a Java (Gradle) program. |
-| `longitudinal/typescript-dev-one-gate` | The same for a TypeScript program. |
+| [`longitudinal/python-dev-one-gate`](blueprints/longitudinal/python-dev-one-gate/) | A model builds a Python package task by task; one gate re-runs the hidden scenarios of every task so far. |
+| [`longitudinal/go-dev-one-gate`](blueprints/longitudinal/go-dev-one-gate/) | The same for a Go program. |
+| [`longitudinal/java-dev-one-gate`](blueprints/longitudinal/java-dev-one-gate/) | The same for a Java (Gradle) program. |
+| [`longitudinal/typescript-dev-one-gate`](blueprints/longitudinal/typescript-dev-one-gate/) | The same for a TypeScript program. |
 
-Each folder has its own README with the flow diagram, the stages and how to extend it.
+All four share one flow: the agent and a build check ("smoke") repeat on their own up to 4 times, then the gate runs, and the whole group repeats up to 10 times until the gate passes. Metrics run once per task.
+
+```text
+for each task:
+  loop A, up to 10 tries, ends when the gate passes
+    loop B, up to 4 tries, ends when the build check passes
+      agent -> smoke
+    gate                  (hidden checks of every task so far)
+  metrics                 (once, after the loops)
+```
+
+The report adds up the numbers the stages report, one column per name: `tries`, `smoke_checks`, `regressions` (earlier checks that broke again), `steps`, `tokens_in`, `tokens_out` and `cost`. Each blueprint's own README has the flow picture, the stage table, the settings an arm can change, and how to extend it.
 
 ## Use one
 
-```
-agenttrial build --suite examples/python-dev-one-gate \
-    --blueprint blueprints/longitudinal/python-dev-one-gate \
-    --runs-root <runs folder> --experiment try-01
-agenttrial run --runs-root <runs folder> --experiment try-01 --arm stub --yes
+You need [agenttrial installed](https://github.com/hamednourhani/agenttrial/blob/main/docs/start/install.md) and Docker running. Clone this repository, then, from its root:
+
+```bash
+BP=blueprints/longitudinal/python-dev-one-gate
+agenttrial validate examples/python-dev-one-gate --blueprint "$BP"
+agenttrial build --suite examples/python-dev-one-gate --blueprint "$BP" \
+  --runs-root ~/runs --experiment try-01
+agenttrial run --runs-root ~/runs --experiment try-01 --arm stub --yes
+agenttrial report --runs-root ~/runs --experiment try-01
 ```
 
-`build` takes the root folder of one blueprint (yours or one from here), checks your suite against it, freezes a snapshot of both, builds the images of every stage and checks your machine; it is done once per experiment. `run` then runs an arm (the first run of an arm freezes its folder). The `stub` arm of an example suite is free: no model, no key.
+`build` checks the suite against the blueprint, builds the images of every stage (the first time takes a few minutes) and freezes both. It is done once per experiment. The `stub` arm of an example suite is free: a fake agent replays fixed answers, with no model and no key. If it ends with `done`, your machine, the images and the hidden checks all work.
 
-Example suites for each blueprint are in `examples/`. Real suites are in the agenttrial-suites repository.
+### With a model
+
+An **arm** is a folder saying what differs in one setup. Each blueprint has a template for a model arm:
+
+```bash
+cp -r "$BP/treatment-templates/model" arms/control   # set name: control, MODEL and BASE_URL
+export AGENT_API_KEY="$YOUR_KEY_VARIABLE"            # the value stays in your shell
+agenttrial run --runs-root ~/runs --experiment try-01 \
+  --arm control --treatment arms/control --tasks task_01..task_01 --yes
+```
+
+`--tasks task_01..task_01` runs one task, a cheap first look. Prices (`PRICE_*` settings in the arm) make the report show a `cost` column. Run the same command without `--tasks` to finish the experiment, and add more arms to compare setups. Step by step: [run an experiment](https://github.com/hamednourhani/agenttrial/blob/main/docs/how-to/run-an-experiment.md), [compare two setups](https://github.com/hamednourhani/agenttrial/blob/main/docs/how-to/compare-setups.md).
+
+For real suites to run, see [agenttrial-suites](https://github.com/hamednourhani/agenttrial-suites).
+
+## Change or make a blueprint
+
+Copy the closest one, give it a new `name` in its `blueprint.yaml`, and change what differs: another stage, another flow shape, another language. Nothing in the tool changes. Guide: [make a blueprint](https://github.com/hamednourhani/agenttrial/blob/main/docs/how-to/make-a-blueprint.md). Every file format, with examples: [files reference](https://github.com/hamednourhani/agenttrial/blob/main/docs/reference/files.md).
 
 ## Layout
 
-```
+```text
 blueprints/
   <family>/                  what kind of experiment (for example longitudinal)
     <blueprint-name>/        one blueprint; its folder holds a blueprint.yaml (any depth is allowed)
       blueprint.yaml  flows/  stages/  environments/  programs/  images/
       treatment-templates/  README.md
 examples/
-  <blueprint-name>/          a small suite to try that blueprint
+  <blueprint-name>/          a small suite to try that blueprint, with a free stub arm
+tests/                       run the stage programs without Docker; check every example validates
 ```
 
 Tools find a blueprint by its `blueprint.yaml`, so families and variants can nest as deep as they need. Names are unique across the repository, and they say what the blueprint does (not only the language).
@@ -44,8 +79,14 @@ Tools find a blueprint by its `blueprint.yaml`, so families and variants can nes
 
 ## Tests
 
-```
+```bash
 uv run --project <agenttrial checkout> pytest tests
 ```
 
-They run the stage programs the way an image runs them (no Docker) and check that each example suite validates against its blueprint.
+They run the stage programs the way an image runs them (no Docker) and check that each example suite validates against its blueprint and that every blueprint follows the same flow pattern.
+
+## Related repositories
+
+- **The tool:** [`agenttrial`](https://github.com/hamednourhani/agenttrial) (docs, install, how-to guides)
+- **Real suites:** [`agenttrial-suites`](https://github.com/hamednourhani/agenttrial-suites)
+- **Published runs and reports:** [`agenttrial-runs`](https://github.com/hamednourhani/agenttrial-runs)
