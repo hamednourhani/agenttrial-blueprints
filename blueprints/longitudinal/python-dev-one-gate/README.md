@@ -30,7 +30,7 @@ for each task:
 - **Gate passes:** the task is done, its code is saved, and the next task starts with fresh tries.
 - **Loop A runs out of tries:** the task stalls and the run stops (exit 6). Run the same command to resume.
 
-One difference from 0.7.0: there the gate still ran after the 3 smoke retries had failed. Here it does not run in that try. The general rules, with more diagrams, are in the tool's loops guide (`docs/guides/loops.md`).
+One difference from 0.7.0: there the gate still ran after the 3 smoke retries had failed. Here it does not run in that try. The general rules, with more diagrams, are in the tool's [loops guide](https://github.com/hamednourhani/agenttrial/blob/main/docs/concepts/loops.md).
 
 ## What the report shows
 
@@ -48,10 +48,10 @@ The tool's report knows no stage by name. It adds up the numbers the stages repo
 
 | Stage | Environment | Reads | Writes | What it does |
 | --- | --- | --- | --- | --- |
-| `agent` | `agent-image` (network on) | the task, the brief, the gate's feedback | `code`, `agent-state` | A model edits the code with six file tools. Needs the host variable `AGENT_API_KEY`; the free `stub` arm of an example suite replays a fixed answer instead. |
-| `smoke` | `checks-image` (no network) | `code` | `feedback/smoke` | Does the program build and start? |
-| `gate` | `checks-image` (no network) | `code`, `checks` | `feedback/gate` | Runs the hidden scenarios of every task so far. If it does not pass, the loop starts its next try. |
-| `metrics` | `checks-image` (no network) | `code` | nothing | Counts files and lines. Never gates. |
+| `agent` | `agent-image` (network on) | the task, the brief (`prompts`), and the feedback of the smoke check and the gate | `code`, `agent-state` | A model edits the code with six file tools. Needs the host variable `AGENT_API_KEY`; the free `stub` arm of an example suite replays a fixed answer instead. |
+| `smoke` | `checks-image` (no network) | `code`, `settings` | `feedback/smoke` | Does the program build and start? |
+| `gate` | `checks-image` (no network) | `code`, `checks`, `settings` | `feedback/gate` | Runs the hidden scenarios of every task so far. If it does not pass, the loop starts its next try. |
+| `metrics` | `checks-image` (no network) | `code` | nothing | Counts files and lines and measures code structure with a syntax-tree analysis (complexity, and the change against the baseline). Never gates. |
 
 ## What is in this folder
 
@@ -96,11 +96,11 @@ Facts about the program the agent writes (`PACKAGE`, `TARGET` as the factory, fo
 | --- | --- | --- |
 | `agent` | `AGENT` | `direct_api` (a model) or `stub` (replay a script) |
 | `agent` | `MODEL`, `BASE_URL` | the model name and the OpenAI-compatible endpoint (required for `direct_api`) |
-| `agent` | `TEMPERATURE`, `REASONING_EFFORT` | sampling and reasoning level (empty means the provider default) |
+| `agent` | `TEMPERATURE`, `REASONING_EFFORT` | sampling and reasoning level. `REASONING_EFFORT` empty means the provider default. `TEMPERATURE` takes a number (default `0.0`) or `none`, which sends no temperature at all; use `none` for reasoning models that refuse the setting (an empty `TEMPERATURE` is an error) |
 | `agent` | `PRICE_INPUT_UNCACHED`, `PRICE_INPUT_CACHED`, `PRICE_OUTPUT` | USD per 1M tokens; all three give a `cost` column in the report; without them there is none |
 | `agent` | `MAX_RESPONSE_TOKENS`, `STEP_CAP`, `REQUEST_TIMEOUT`, `PROVIDER_RETRIES` | per-turn limits |
 | `agent` | `STUB_SCRIPT` | the script file for `AGENT=stub`, relative to the workspace |
-| `agent` | host variable `AGENT_API_KEY` | the key; listed under `run.pass_env`, so export it in your shell (the stub treatment sets `pass_env: []` and needs none) |
+| `agent` | host variable `AGENT_API_KEY` | the key; listed under `run.pass_env`, so export it in your shell. The check only tests that the variable exists, so an empty value passes it and fails later with an HTTP 401. For an endpoint with no key (a local server), set `pass_env: []` in the arm, as the stub treatment does |
 | `smoke`, `gate` | `TIMEOUT_SECONDS` (and `PACKAGE`, `TARGET`, `INVARIANT_HOOK` from the suite's `settings/system.json`) | which package and factory to check |
 | `smoke` | `EXPECT_METHOD` | a method the built object must have |
 | `gate` | `INVARIANT_HOOK` | an optional `file.py:function` run after the scenarios |
