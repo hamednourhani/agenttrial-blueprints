@@ -26,6 +26,17 @@ for each task:
 
 The report adds up the numbers the stages report, one column per name: `tries`, `smoke_checks`, `regressions` (earlier checks that broke again), `steps`, `tokens_in`, `tokens_out`, `cached_tokens`, `reasoning_tokens`, `truncated_responses` and `cost`. Each blueprint's own README has the flow picture, the stage table, the settings an arm can change, and how to extend it.
 
+## Checking a change
+
+Two checks, both free (no model is called):
+
+```bash
+uv run --project ../agenttrial pytest tests
+scripts/check-containers.sh
+```
+
+The tests run the stage programs on the host against a fake model endpoint. `scripts/check-containers.sh` builds the images of each blueprint and runs the `stub` arm of its example suite through real containers (needs Docker and `agenttrial` on the PATH). It fails when a build or a run fails, a stage ends in error, the run stalls, the report loses its `tries` or `truncated_responses` column, or the blueprint's `VERSION` is missing from the snapshot. Pass language names to check only some: `scripts/check-containers.sh go java`. Run both after any change to a blueprint and before a release.
+
 ## Versions
 
 All four blueprints share one release version (the `VERSION` file in each folder, the tag of this repository, and [CHANGELOG.md](CHANGELOG.md)). An experiment copies its blueprint when it is built and never reads this repository again, so a new version never changes an existing run. To run on a version, check out its tag.
