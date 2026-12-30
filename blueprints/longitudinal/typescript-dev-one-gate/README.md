@@ -32,7 +32,7 @@ for each task:
 - **Gate passes:** the task is done, its code is saved, and the next task starts with fresh tries.
 - **Loop A runs out of tries:** the task stalls and the run stops (exit 6). Run the same command to resume.
 
-One difference from 0.7.0: there the gate still ran after the 3 smoke retries had failed. Here it does not run in that try. The general rules, with more diagrams, are in the tool's loops guide (`docs/guides/loops.md`).
+One difference from 0.7.0: there the gate still ran after the 3 smoke retries had failed. Here it does not run in that try. The general rules, with more diagrams, are in the tool's [loops guide](https://github.com/hamednourhani/agenttrial/blob/main/docs/concepts/loops.md).
 
 ## What the report shows
 
@@ -50,10 +50,10 @@ The tool's report knows no stage by name. It adds up the numbers the stages repo
 
 | Stage | Environment | Reads | Writes | What it does |
 | --- | --- | --- | --- | --- |
-| `agent` | `agent-image` (network on) | the task, the brief, the gate's feedback | `code`, `agent-state` | A model edits the code with six file tools. Needs the host variable `AGENT_API_KEY`; the free `stub` arm of an example suite replays a fixed answer instead. |
-| `smoke` | `checks-image` (no network) | `code` | `feedback/smoke` | Does the program build and start? |
-| `gate` | `checks-image` (no network) | `code`, `checks` | `feedback/gate` | Runs the hidden scenarios of every task so far. If it does not pass, the loop starts its next try. |
-| `metrics` | `checks-image` (no network) | `code` | nothing | Counts files and lines. Never gates. |
+| `agent` | `agent-image` (network on) | the task, the brief (`prompts`), and the feedback of the smoke check and the gate | `code`, `agent-state` | A model edits the code with six file tools. Needs the host variable `AGENT_API_KEY`; the free `stub` arm of an example suite replays a fixed answer instead. |
+| `smoke` | `checks-image` (no network) | `code`, `settings` | `feedback/smoke` | Does the program build? It runs `BUILD_COMMAND` and nothing else; it does not start the program. |
+| `gate` | `checks-image` (no network) | `code`, `checks`, `settings` | `feedback/gate` | Runs the hidden scenarios of every task so far. If it does not pass, the loop starts its next try. |
+| `metrics` | `checks-image` (no network) | `code` | nothing | Counts files, lines and files per extension. Nothing else (no structure analysis). Never gates. |
 
 ## What is in this folder
 
@@ -88,7 +88,28 @@ agenttrial run \
 
 `build` checks the suite against `needs`, freezes a snapshot of both, builds the images of every stage and checks your machine; it is done once per experiment. `run` then runs an arm, and the first run of an arm freezes its folder. For a real model: copy `treatment-templates/model` to an arm folder, export `AGENT_API_KEY`, and run it with `--arm <name> --treatment <folder>`.
 
-How to build and start the program the agent writes (`BUILD_COMMAND`, `RUN_COMMAND`) belongs to the suite: it supplies them in `settings/system.json` (mapped with `files`, see `needs`), and only the smoke check and the gate read that folder. Missing values fall back to this blueprint's defaults. `TIMEOUT_SECONDS` and `STEP_TIMEOUT_SECONDS` are stage settings. A treatment changes any stage setting for one arm under `stages.<stage>.run.env`.
+## Settings
+
+How to build and start the program the agent writes belongs to the suite: it supplies `BUILD_COMMAND` and `RUN_COMMAND` in `settings/system.json` (mapped with `files`, see `needs`), and only the smoke check and the gate read that folder. A value from the stage file or the arm wins over `settings/system.json`, which wins over this blueprint's default. A treatment changes any stage setting for one arm under `stages.<stage>.run.env`. Names are exact.
+
+| Stage | Setting | Default | Meaning |
+| --- | --- | --- | --- |
+| `smoke`, `gate` | `BUILD_COMMAND` | `node -e "require('node:module').stripTypeScriptTypes(require('node:fs').readFileSync('src/main.ts','utf8'))"` | builds the program in a writable copy of the code; `$OUT` is a fresh folder for build outputs |
+| `gate` | `RUN_COMMAND` | `node src/main.ts` | starts the built program, once per scenario |
+| `smoke`, `gate` | `TIMEOUT_SECONDS` | `120` | time limit for the whole check |
+| `gate` | `STEP_TIMEOUT_SECONDS` | `10` | time limit for one reply of the program |
+| `agent` | `AGENT`, `MODEL`, `BASE_URL`, `STUB_SCRIPT`, `AGENT_API_KEY` | | as in the [Python blueprint](../python-dev-one-gate/README.md#the-settings-of-each-stage) |
+| `agent` | `TEMPERATURE` | `0.0` | a number, or `none` to send no temperature (reasoning models); empty is an error |
+| `agent` | `PRICE_INPUT_UNCACHED`, `PRICE_INPUT_CACHED`, `PRICE_OUTPUT` | none | USD per 1M tokens; give all three or there is no `cost` column; a flat price only |
+| `agent` | `MAX_RESPONSE_TOKENS`, `STEP_CAP`, `REQUEST_TIMEOUT`, `PROVIDER_RETRIES`, `MAX_TASK_TOKENS` | `16384`, `150`, `240`, `5`, `20000000` | per-turn and per-task limits |
+
+Stage time limits (`timeout_seconds` in the stage files): `agent` 3600, `smoke` 900, `gate` 900, `metrics` 600.
+
+**Numbers in the program's output.** The gate compares JSON strictly: `1` is not `1.0`. In JavaScript and TypeScript a whole number prints without a decimal point and `JSON.parse` cannot tell `100` from `100.0`; in Go, decoding into `any` gives `float64`. Write whole numbers as integers, and list a field in `expect_strict_int_fields` in a scenario when the difference matters.
+
+`INVARIANT_HOOK` and `run_hook` work in the Python blueprint only; this gate ignores them.
+
+**Limits of the TypeScript default:** it strips the types of `src/main.ts` only. It does not follow imports, check types or run anything, so a real suite should set its own `BUILD_COMMAND` (for example `tsc --noEmit`).
 
 ## Extend it
 
