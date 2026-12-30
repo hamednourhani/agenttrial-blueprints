@@ -1,0 +1,1 @@
+{"rule": "location", "tags": ["easy"], "targets": [{"id": "skips_first_price", "file": "app/calc.py", "line": 3, "within": 1}]}

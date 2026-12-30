@@ -1,0 +1,20 @@
+kind: Suite
+version: v2
+name: example-bench-answer-score
+spec:
+  blueprint: bench-answer-score
+  description: Three tiny cases that show the three matching rules (location, a clean case, choice)
+  tasks:
+  - id: case_01
+    file: tasks/case_01.md
+  - id: case_02
+    file: tasks/case_02.md
+  - id: case_03
+    file: tasks/case_03.md
+  files:
+  - from: prompts
+    to: prompts
+  - from: cases
+    to: cases
+  - from: key
+    to: key

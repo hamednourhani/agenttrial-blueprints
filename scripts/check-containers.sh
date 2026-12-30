@@ -5,6 +5,7 @@
 #   scripts/check-containers.sh              all four blueprints
 #   scripts/check-containers.sh go java      only these
 #   scripts/check-containers.sh python-dev-judge-gate   a blueprint by its full folder name
+#   scripts/check-containers.sh bench-answer-score      the bench blueprint (blueprints/bench/)
 #
 # Run it after any change to a blueprint, and before a release. The pytest suite in tests/ runs
 # the programs on the host; this runs the real images and the real flow.
@@ -14,14 +15,15 @@ cd "$(dirname "$0")/.."
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 languages=("$@")
-[ ${#languages[@]} -gt 0 ] || languages=(python go typescript java python-dev-judge-gate)
+[ ${#languages[@]} -gt 0 ] || languages=(python go typescript java python-dev-judge-gate bench-answer-score)
 failed=0
 
 for lang in "${languages[@]}"; do
   name="${lang}-dev-one-gate"
   [ -d "blueprints/longitudinal/$lang" ] && name="$lang"
-  suite="examples/$name"
   blueprint="blueprints/longitudinal/$name"
+  [ -d "blueprints/bench/$lang" ] && { name="$lang"; blueprint="blueprints/bench/$name"; }
+  suite="examples/$name"
   runs="$work/$lang"
   echo "== $lang"
   if ! agenttrial build --suite "$suite" --blueprint "$blueprint" --runs-root "$runs" \
@@ -38,8 +40,10 @@ for lang in "${languages[@]}"; do
   problems=""
   grep -q "^done: " "$work/$lang.out" || problems+=" no 'done' line;"
   grep -q "Stalled: False" "$report" || problems+=" the run stalled;"
-  grep -q "| tries |" "$report" || problems+=" no tries column;"
-  grep -q "truncated_responses" "$report" || problems+=" no truncated_responses column;"
+  if [ "$lang" != bench-answer-score ]; then
+    grep -q "| tries |" "$report" || problems+=" no tries column;"
+    grep -q "truncated_responses" "$report" || problems+=" no truncated_responses column;"
+  fi
   [ "$(cat "$(find "$runs" -path '*snapshot/blueprint/VERSION' | head -1)")" = "$version" ] \
     || problems+=" VERSION is not in the snapshot;"
   if grep -q " error " "$work/$lang.err"; then problems+=" a stage ended in error;"; fi
@@ -88,6 +92,22 @@ PY
     grep -q "judge_unavailable" "$report" || problems+=" no judge_unavailable column;"
     n="$(find "$runs" -path '*/judge/try-*/attempt-*/result/result.json' | wc -l)"
     [ "$n" -ge 2 ] || problems+=" the judge did not run in every task;"
+  fi
+  # the bench blueprint: the stub's three cases must score as the example's keys say
+  if [ "$lang" = bench-answer-score ]; then
+    for want in caught correct false_alarms; do
+      grep -q "| $want " "$report" || problems+=" no $want column;"
+    done
+    python3 - "$runs" <<'PY' || problems+=" a bench case scored wrongly;"
+import glob, json, sys
+want = {"case_01": "caught", "case_02": "false_alarm", "case_03": "correct"}
+got = {}
+for f in glob.glob(sys.argv[1] + "/**/tasks/*/score/attempt-*/result/result.json", recursive=True):
+    d = json.load(open(f))["details"]
+    got[d["case"]] = d["outcome"]
+if got != want:
+    print(got); raise SystemExit(1)
+PY
   fi
   if [ -n "$problems" ]; then
     echo "FAIL:$problems"; failed=1

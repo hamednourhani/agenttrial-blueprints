@@ -1,0 +1,5 @@
+{
+  "case_01": {"findings": [{"issue": "the loop skips the first price", "file": "app/calc.py", "line": 3}]},
+  "case_02": {"findings": [{"issue": "invented problem", "file": "app/calc.py", "line": 2}]},
+  "case_03": {"findings": [], "answer": "no"}
+}
