@@ -26,6 +26,7 @@ for each task:
 
 - **Smoke fails:** the agent fixes it with the smoke message, up to 3 more times, and the gate does not run yet. These fixes do not use a try of loop A.
 - **Smoke still fails after 4 tries:** loop B has run out, so it counts as one failed try of loop A. Loop A starts its next try from the agent, and loop B starts again from try 1. The gate does not run in that try.
+- **The model's reply is cut at the output limit** (`MAX_RESPONSE_TOKENS`; from 0.2.0): the agent stage reports `fail` ("the reply was cut at the output limit") instead of `pass`, so loop B starts the agent again with the saved conversation, and the gate does not run on code nobody changed. Such a turn uses one of the 4 tries of loop B. A reply that was cut but still asked for a tool is not a failed turn; it is only counted in `truncated_responses`.
 - **Gate fails:** loop A starts its next try. The agent reads the gate's feedback, and loop B starts again from try 1.
 - **Gate passes:** the task is done, its code is saved, and the next task starts with fresh tries.
 - **Loop A runs out of tries:** the task stalls and the run stops (exit 6). Run the same command to resume.
@@ -41,6 +42,7 @@ The tool's report knows no stage by name. It adds up the numbers the stages repo
 | `smoke_checks` | `smoke` | how many times smoke ran for the task (1 means it passed at once; 3 means two retries) |
 | `regressions` | `gate` | scenarios of earlier tasks that failed, added up over the task's gate runs |
 | `steps`, `tokens_in`, `tokens_out`, `cost` | `agent` | what the model used, added up over every agent turn (a smoke retry is a turn) |
+| `cached_tokens`, `reasoning_tokens`, `truncated_responses` | `agent` | how many input tokens came from the provider's cache, how many output tokens were reasoning, and how many replies the model cut off at `MAX_RESPONSE_TOKENS` (from 0.2.0; earlier runs kept these only in the stage result's `details`) |
 
 `tries` counts the tries of loop A (the gate's tries). Everything else, stage by stage, is in `results/record.jsonl`.
 

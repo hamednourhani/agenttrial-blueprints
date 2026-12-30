@@ -24,7 +24,11 @@ for each task:
   metrics                 (once, after the loops)
 ```
 
-The report adds up the numbers the stages report, one column per name: `tries`, `smoke_checks`, `regressions` (earlier checks that broke again), `steps`, `tokens_in`, `tokens_out` and `cost`. Each blueprint's own README has the flow picture, the stage table, the settings an arm can change, and how to extend it.
+The report adds up the numbers the stages report, one column per name: `tries`, `smoke_checks`, `regressions` (earlier checks that broke again), `steps`, `tokens_in`, `tokens_out`, `cached_tokens`, `reasoning_tokens`, `truncated_responses` and `cost`. Each blueprint's own README has the flow picture, the stage table, the settings an arm can change, and how to extend it.
+
+## Versions
+
+All four blueprints share one release version (the `VERSION` file in each folder, the tag of this repository, and [CHANGELOG.md](CHANGELOG.md)). An experiment copies its blueprint when it is built and never reads this repository again, so a new version never changes an existing run. To run on a version, check out its tag.
 
 ## Use one
 
