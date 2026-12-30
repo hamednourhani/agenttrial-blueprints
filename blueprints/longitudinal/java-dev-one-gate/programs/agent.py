@@ -152,10 +152,14 @@ def _save_history(agent: Any, state: Path, unit: str) -> None:
 
 def _report(res: AgentResult) -> None:
     t = res.telemetry
+    cut = int((t.extensions.get("direct_api") or {}).get("truncated_responses", 0))
     usage: dict[str, Any] = {
         "tokens_in": t.input_tokens,
         "tokens_out": t.output_tokens,
         "steps": t.tool_calls,
+        "cached_tokens": t.cached_tokens,
+        "reasoning_tokens": t.reasoning_tokens,
+        "truncated_responses": cut,
     }
     if t.cost_usd is not None:
         usage["cost"] = t.cost_usd
@@ -182,6 +186,9 @@ def _report(res: AgentResult) -> None:
         write_result("error", "infrastructure error from the model provider", details, usage)
     elif res.stop_reason == "completed":
         write_result("pass", "turn completed", details, usage)
+    elif res.stop_reason == "truncated":
+        why = "the reply was cut at the output limit (MAX_RESPONSE_TOKENS); the turn is not complete"
+        write_result("fail", why, details, usage)
     else:
         write_result("fail", f"turn stopped: {res.stop_reason}", details, usage)
 

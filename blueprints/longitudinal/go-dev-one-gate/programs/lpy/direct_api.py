@@ -194,31 +194,6 @@ def pricing_from_config(raw: Mapping[str, Any] | None) -> PricingSnapshot | None
     )
 
 
-def lookup_pricing(pricing_path: Path, host: str, model: str) -> PricingSnapshot | None:
-    """Look up ``(host, model)`` in ``pricing.json``, returning ``None`` when unknown."""
-    if not pricing_path.is_file():
-        return None
-    raw = json.loads(pricing_path.read_text(encoding="utf-8"))
-    version = str(raw.get("version", "1"))
-    hosts = raw.get("hosts", {})
-    if not isinstance(hosts, dict):
-        return None
-    host_entry = hosts.get(host)
-    if not isinstance(host_entry, dict):
-        return None
-    model_entry = host_entry.get(model)
-    if not isinstance(model_entry, dict):
-        return None
-    return PricingSnapshot(
-        version=version,
-        host=host,
-        model=model,
-        input_uncached_per_1m=float(model_entry["input_uncached_per_1m"]),
-        input_cached_per_1m=float(model_entry["input_cached_per_1m"]),
-        output_per_1m=float(model_entry["output_per_1m"]),
-    )
-
-
 def compute_cost_usd(
     pricing: PricingSnapshot | None,
     *,
@@ -946,7 +921,9 @@ class DirectApiAgent:
                 self._messages.append(assistant_msg)
 
                 if not tool_calls:
-                    stop_reason = "completed"
+                    # A reply that was cut at the output limit is not an answer: say so.
+                    cut = choice0.get("finish_reason") == "length"
+                    stop_reason = "truncated" if cut else "completed"
                     break
 
                 for call in tool_calls:

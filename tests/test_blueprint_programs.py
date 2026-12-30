@@ -166,9 +166,69 @@ def test_the_direct_api_agent_works_over_loopback_http(tmp_path: Path) -> None:
         key_header = endpoint.headers[0].get("authorization", "")
     assert result["status"] == "pass"
     assert result["usage"]["tokens_in"] > 0 and result["usage"]["cost"] > 0
+    # the numbers the report can show are in `usage`, not only in `details`
+    assert {"cached_tokens", "reasoning_tokens", "truncated_responses"} <= set(
+        result["usage"]
+    )
+    assert result["usage"]["truncated_responses"] == 0
     assert (ws / "code" / "app" / "__init__.py").is_file()
     assert KEY_VALUE in key_header and KEY_VALUE not in sent
     assert "Scenario" not in sent and "scenarios/" not in sent
+
+
+def _cut(message: dict[str, Any]) -> dict[str, Any]:
+    reply = completion(message)
+    reply["choices"][0]["finish_reason"] = "length"
+    return reply
+
+
+def test_a_reply_cut_at_the_output_limit_is_a_failed_turn_not_a_pass(
+    tmp_path: Path,
+) -> None:
+    ws = _workspace(tmp_path)
+
+    def _cut_reply(
+        _b: dict[str, Any], _h: dict[str, str]
+    ) -> tuple[int, dict[str, Any]]:
+        return 200, _cut({"role": "assistant", "content": None})
+
+    with serve(_cut_reply) as endpoint:
+        result = _run(
+            "agent.py",
+            ws,
+            MODEL="fake-model",
+            BASE_URL=endpoint.base_url,
+            AGENT_API_KEY=KEY_VALUE,
+        )
+    assert result["status"] == "fail"
+    assert "cut at the output limit" in result["summary"]
+    assert result["usage"]["truncated_responses"] == 1
+    assert result["usage"]["steps"] == 0
+
+
+def test_a_cut_reply_that_still_asks_for_a_tool_does_not_end_the_turn(
+    tmp_path: Path,
+) -> None:
+    ws = _workspace(tmp_path)
+
+    def _cut_then_solve(
+        body: dict[str, Any], _h: dict[str, str]
+    ) -> tuple[int, dict[str, Any]]:
+        if body["messages"][-1]["role"] == "tool":
+            return 200, completion({"role": "assistant", "content": "done"})
+        calls = [("write_file", {"path": p, "content": c}) for p, c in FILES["task_01"].items()]
+        return 200, _cut(tool_call_message(calls))
+
+    with serve(_cut_then_solve) as endpoint:
+        result = _run(
+            "agent.py",
+            ws,
+            MODEL="fake-model",
+            BASE_URL=endpoint.base_url,
+            AGENT_API_KEY=KEY_VALUE,
+        )
+    assert result["status"] == "pass"
+    assert result["usage"]["truncated_responses"] == 1
 
 
 def test_a_provider_error_is_an_error_not_a_failure(tmp_path: Path) -> None:

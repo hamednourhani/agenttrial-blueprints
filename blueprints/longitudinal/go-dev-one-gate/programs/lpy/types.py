@@ -37,6 +37,7 @@ AgentStopReason = Literal[
     "step_cap",
     "token_cap",
     "context_overflow",
+    "truncated",
     "infra_error",
 ]
 StopReason = Literal[
