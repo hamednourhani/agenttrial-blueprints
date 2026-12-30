@@ -2,8 +2,9 @@
 
 A key is a JSON object with a `rule`:
   location  `targets`: [{id, file, line, within?, scenario?}]. A finding hits a target when it names
-            the same scenario, or the same file and a line within `within` lines. A key with no
-            targets is a clean case: any finding is a false alarm.
+            one of its scenarios (`scenario` is one id or a list of ids), or the same file and a
+            line within `within` lines. The result says which of the two it was (`by`). A key with
+            no targets is a clean case: any finding is a false alarm.
   contains  `contains`: [words]; correct when the answer text holds every one (case ignored).
   choice    `answer`: text, `accept`?: [more texts]; correct when the answer equals one of them.
 An answer is a JSON object with `findings` (a list of {issue, file, line, scenario, severity}) and
@@ -38,17 +39,20 @@ def _path(value: Any) -> str:
     return re.sub(r"^(\./)+", "", str(value or "").replace("\\", "/").strip())
 
 
-def _hits(finding: dict[str, Any], target: dict[str, Any], default_within: int) -> bool:
-    scenario = target.get("scenario")
-    if scenario and finding.get("scenario") == scenario:
-        return True
+def _hits(finding: dict[str, Any], target: dict[str, Any], default_within: int) -> str | None:
+    """"scenario", "location" or None."""
+    scenarios = target.get("scenario") or []
+    scenarios = [scenarios] if isinstance(scenarios, str) else list(scenarios)
+    if finding.get("scenario") and finding.get("scenario") in scenarios:
+        return "scenario"
     ours, theirs = _path(finding.get("file")), _path(target.get("file"))
     if not ours or not theirs or not (ours == theirs or ours.endswith("/" + theirs) or theirs.endswith("/" + ours)):
-        return False
+        return None
     line = finding.get("line")
     if isinstance(line, bool) or not isinstance(line, (int, float)):
-        return False
-    return abs(int(line) - int(target["line"])) <= int(target.get("within", default_within))
+        return None
+    near = abs(int(line) - int(target["line"])) <= int(target.get("within", default_within))
+    return "location" if near else None
 
 
 def match_location(
@@ -58,16 +62,19 @@ def match_location(
     used: set[int] = set()
     caught: list[str] = []
     missed: list[str] = []
+    by: dict[str, str] = {}
     for target in targets:
         for index, finding in enumerate(findings):
-            if index not in used and _hits(finding, target, default_within):
+            how = None if index in used else _hits(finding, target, default_within)
+            if how:
                 used.add(index)
                 caught.append(str(target["id"]))
+                by[str(target["id"])] = how
                 break
         else:
             missed.append(str(target["id"]))
     unmatched = [f for i, f in enumerate(findings) if i not in used]
-    return {"caught": caught, "missed": missed, "unmatched": unmatched}
+    return {"caught": caught, "missed": missed, "unmatched": unmatched, "by": by}
 
 
 def match_contains(answer: dict[str, Any], words: list[str]) -> bool:

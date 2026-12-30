@@ -108,9 +108,13 @@ def test_the_default_window_applies_when_the_target_has_none() -> None:
     assert not _hit({"file": "a.py", "line": 16}, bare, within=5)
 
 
-def test_a_scenario_id_hits_without_a_line() -> None:
+def test_a_scenario_id_hits_without_a_line_and_the_result_says_how() -> None:
     target = {"id": "b", "file": "a.py", "line": 1, "scenario": "task_01:x"}
-    assert _hit({"scenario": "task_01:x"}, target)
+    assert _hit({"scenario": "task_01:x"}, target) and not _hit({"scenario": "task_01:y"}, target)
+    several = {**target, "scenario": ["task_01:x", "task_01:y"]}
+    assert _hit({"scenario": "task_01:y"}, several)
+    assert matching.match_location([{"scenario": "task_01:x"}], [target], 5)["by"] == {"b": "scenario"}
+    assert matching.match_location([{"file": "a.py", "line": 2}], [target], 5)["by"] == {"b": "location"}
 
 
 def test_one_finding_hits_one_target_and_the_rest_is_unmatched() -> None:
