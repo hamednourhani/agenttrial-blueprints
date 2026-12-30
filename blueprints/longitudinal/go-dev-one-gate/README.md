@@ -74,9 +74,16 @@ Each blueprint is self-contained. Its images are built from this folder by `agen
 A suite holds only the content (tasks, hidden scenarios, brief); this blueprint holds how it runs. There is an example suite in `examples/go-dev-one-gate` of this repository.
 
 ```
-agenttrial build --suite examples/go-dev-one-gate --blueprint blueprints/longitudinal/go-dev-one-gate \
-    --runs-root <runs folder> --experiment try-01
-agenttrial run   --runs-root <runs folder> --experiment try-01 --arm stub --yes
+agenttrial build \
+  --suite examples/go-dev-one-gate \
+  --blueprint blueprints/longitudinal/go-dev-one-gate \
+  --runs-root <runs folder> \
+  --experiment try-01
+agenttrial run \
+  --runs-root <runs folder> \
+  --experiment try-01 \
+  --arm stub \
+  --yes
 ```
 
 `build` checks the suite against `needs`, freezes a snapshot of both, builds the images of every stage and checks your machine; it is done once per experiment. `run` then runs an arm, and the first run of an arm freezes its folder. For a real model: copy `treatment-templates/model` to an arm folder, export `AGENT_API_KEY`, and run it with `--arm <name> --treatment <folder>`.

@@ -31,12 +31,21 @@ The report adds up the numbers the stages report, one column per name: `tries`, 
 You need [agenttrial installed](https://github.com/hamednourhani/agenttrial/blob/main/docs/start/install.md) and Docker running. Clone this repository, then, from its root:
 
 ```bash
-BP=blueprints/longitudinal/python-dev-one-gate
-agenttrial validate examples/python-dev-one-gate --blueprint "$BP"
-agenttrial build --suite examples/python-dev-one-gate --blueprint "$BP" \
-  --runs-root ~/runs --experiment try-01
-agenttrial run --runs-root ~/runs --experiment try-01 --arm stub --yes
-agenttrial report --runs-root ~/runs --experiment try-01
+agenttrial validate examples/python-dev-one-gate \
+  --blueprint blueprints/longitudinal/python-dev-one-gate
+agenttrial build \
+  --suite examples/python-dev-one-gate \
+  --blueprint blueprints/longitudinal/python-dev-one-gate \
+  --runs-root ~/runs \
+  --experiment try-01
+agenttrial run \
+  --runs-root ~/runs \
+  --experiment try-01 \
+  --arm stub \
+  --yes
+agenttrial report \
+  --runs-root ~/runs \
+  --experiment try-01
 ```
 
 `build` checks the suite against the blueprint, builds the images of every stage (the first time takes a few minutes) and freezes both. It is done once per experiment. The `stub` arm of an example suite is free: a fake agent replays fixed answers, with no model and no key. If it ends with `done`, your machine, the images and the hidden checks all work.
@@ -46,10 +55,18 @@ agenttrial report --runs-root ~/runs --experiment try-01
 An **arm** is a folder saying what differs in one setup. Each blueprint has a template for a model arm:
 
 ```bash
-cp -r "$BP/treatment-templates/model" arms/control   # set name: control, MODEL and BASE_URL
-export AGENT_API_KEY="$YOUR_KEY_VARIABLE"            # the value stays in your shell
-agenttrial run --runs-root ~/runs --experiment try-01 \
-  --arm control --treatment arms/control --tasks task_01..task_01 --yes
+# set name: control, MODEL and BASE_URL
+cp -r \
+  blueprints/longitudinal/python-dev-one-gate/treatment-templates/model \
+  arms/control
+export AGENT_API_KEY="$YOUR_KEY_VARIABLE"  # the value stays in your shell
+agenttrial run \
+  --runs-root ~/runs \
+  --experiment try-01 \
+  --arm control \
+  --treatment arms/control \
+  --tasks task_01..task_01 \
+  --yes
 ```
 
 `--tasks task_01..task_01` runs one task, a cheap first look. Prices (`PRICE_*` settings in the arm) make the report show a `cost` column. Run the same command without `--tasks` to finish the experiment, and add more arms to compare setups. Step by step: [run an experiment](https://github.com/hamednourhani/agenttrial/blob/main/docs/how-to/run-an-experiment.md), [compare two setups](https://github.com/hamednourhani/agenttrial/blob/main/docs/how-to/compare-setups.md).
