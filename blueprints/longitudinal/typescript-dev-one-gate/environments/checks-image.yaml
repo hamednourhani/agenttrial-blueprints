@@ -1,7 +1,7 @@
 kind: Environment
 version: v1
 name: checks-image
-title: Checks image (TypeScript (Node.js 24, types stripped, no build step); no network)
+title: Checks image (TypeScript (Node.js 24, types stripped by default, tsc available); no network)
 spec:
   type: container
   image: agenttrial-typescript-dev-one-gate-checks:dev

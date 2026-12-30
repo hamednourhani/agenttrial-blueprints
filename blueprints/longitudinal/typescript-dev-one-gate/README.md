@@ -111,7 +111,9 @@ Stage time limits (`timeout_seconds` in the stage files): `agent` 3600, `smoke` 
 
 `INVARIANT_HOOK` and `run_hook` work in the Python blueprint only; this gate ignores them.
 
-**Limits of the TypeScript default:** it strips the types of `src/main.ts` only. It does not follow imports, check types or run anything, so a real suite should set its own `BUILD_COMMAND` (for example `tsc --noEmit`).
+**Limits of the TypeScript default:** it strips the types of `src/main.ts` only. It does not follow imports, check types or run anything. This default has not changed since 0.1.0, so earlier runs stay comparable.
+
+**The opt-in type check (0.4.0).** The checks image also has the TypeScript compiler (5.9.3) and the Node types, pinned. To make the smoke check and the gate type-check the code, start the arm from `treatment-templates/model-typed` instead of `model`: it sets `BUILD_COMMAND` for both stages to `tsc --noEmit --strict ... --erasableSyntaxOnly` over every `.ts` file under `src/`. A type error fails the smoke check with the compiler's message (`src/main.ts(12,5): error TS2322: ...`), and so does syntax that Node cannot strip (enums, constructor parameter properties), which would otherwise crash when the program starts. Nothing changes for an arm that does not use the template. An arm with the type check is a different experiment from one without it: do not compare their tries.
 
 ## Extend it
 
