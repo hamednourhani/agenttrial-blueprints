@@ -40,6 +40,30 @@ for lang in "${languages[@]}"; do
   [ "$(cat "$(find "$runs" -path '*snapshot/blueprint/VERSION' | head -1)")" = "$version" ] \
     || problems+=" VERSION is not in the snapshot;"
   if grep -q " error " "$work/$lang.err"; then problems+=" a stage ended in error;"; fi
+  # the structure numbers: every blueprint that has a parser must have used it
+  case "$lang" in
+    python) ast_key=python_ast ;;
+    go) ast_key=go_ast ;;
+    *) ast_key="" ;;
+  esac
+  if [ -n "$ast_key" ]; then
+    ast_problem="$(python3 - "$runs" "$ast_key" <<'PY'
+import glob, json, sys
+runs, key = sys.argv[1:3]
+files = glob.glob(runs + "/**/tasks/*/metrics/attempt-*/result/result.json", recursive=True)
+if not files:
+    print("no metrics result found"); raise SystemExit
+for f in files:
+    ast = json.load(open(f))["details"].get(key)
+    if not ast or not ast.get("available"):
+        print(f"{key} not available: {(ast or {}).get('error')}"); raise SystemExit
+    values = ast.get("values") or {}
+    if not values.get("function_count"):
+        print(f"{key} found no functions"); raise SystemExit
+PY
+)"
+    [ -z "$ast_problem" ] || problems+=" $ast_problem;"
+  fi
   if [ -n "$problems" ]; then
     echo "FAIL:$problems"; failed=1
   else
