@@ -44,6 +44,7 @@ for lang in "${languages[@]}"; do
   case "$lang" in
     python) ast_key=python_ast ;;
     go) ast_key=go_ast ;;
+    java) ast_key=java_ast ;;
     *) ast_key="" ;;
   esac
   if [ -n "$ast_key" ]; then

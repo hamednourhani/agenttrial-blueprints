@@ -1,4 +1,4 @@
-"""The structure numbers of the metrics stage (Go here; Java and TypeScript follow the same shape).
+"""The structure numbers of the metrics stage (Go and Java; TypeScript follows the same shape).
 
 The parsers themselves run in the images and are proven by `scripts/check-containers.sh`; these
 tests cover what runs on the host: the summary, the unchanged old keys, and a stage that still
@@ -110,3 +110,49 @@ def test_the_go_metrics_stage_reads_the_helper_output_through_the_go_command(
     ast = doc["details"]["go_ast"]
     assert ast["available"] is True and ast["error"] is None
     assert ast["values"]["function_count"] == 2 and ast["values"]["max_cc"] == 5
+
+
+def _run_java_metrics(tmp: Path, path: str) -> dict:
+    ws = tmp / "ws"
+    (ws / "code" / "app").mkdir(parents=True)
+    (ws / "code" / "app" / "Main.java").write_text(
+        "package app;\n\nclass Main {}\n", encoding="utf-8"
+    )
+    env = {
+        "PATH": path,
+        "AGENTTRIAL_WORKSPACE": str(ws),
+        "AGENTTRIAL_RESULT_DIR": str(tmp / "result"),
+    }
+    program = FAMILY / "java-dev-one-gate/programs/metrics.py"
+    proc = subprocess.run(
+        [sys.executable, str(program)], env=env, capture_output=True, check=False
+    )
+    assert proc.returncode == 0, proc.stderr.decode()
+    return json.loads((tmp / "result/result.json").read_text(encoding="utf-8"))
+
+
+def test_the_java_metrics_stage_passes_and_keeps_its_old_keys_when_java_is_missing(
+    tmp_path: Path,
+) -> None:
+    empty = tmp_path / "empty-path"
+    empty.mkdir()
+    doc = _run_java_metrics(tmp_path, str(empty))
+    assert doc["status"] == "pass"
+    details = doc["details"]
+    assert details["total_files"] == 1 and details["files_by_extension"] == {".java": 1}
+    assert details["java_ast"]["available"] is False and details["java_ast"]["error"]
+
+
+def test_the_java_metrics_stage_reads_the_helper_output_through_the_java_command(
+    tmp_path: Path,
+) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake = bin_dir / "java"
+    fake.write_text(
+        "#!/bin/sh\ncat <<'EOF'\n" + json.dumps(RAW) + "\nEOF\n", encoding="utf-8"
+    )
+    fake.chmod(0o755)
+    doc = _run_java_metrics(tmp_path, f"{bin_dir}{os.pathsep}/usr/bin:/bin")
+    ast = doc["details"]["java_ast"]
+    assert ast["available"] is True and ast["values"]["function_count"] == 2
