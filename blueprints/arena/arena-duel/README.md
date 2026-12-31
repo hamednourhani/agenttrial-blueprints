@@ -126,6 +126,7 @@ A **right question** is a valid one whose key is true. When the answerer picks t
 
 **A question is valid** when it has a question text, between `options.min` and `options.max` different non-empty options (4 to 5 by default), a key that is one of the option letters, and a one-sentence `why`. A reply with text around the JSON object is accepted for a question (a formatting habit), never for an answer.
 
+**Sets of right options (`"answer_mode": "many"`).** A question has exactly 5 options (unless `options` says otherwise), and its key is the list of ALL the right ones, from `correct.min` to `correct.max` (1 to 4 by default: never none). The other player is not told how many are right, and must choose exactly that set: a missing option or an extra option is wrong, and there is nothing for a partly right answer. The reply is a JSON object `{"letters": ["A", "C"]}`, or just `A, C` (letters separated by commas, in any order, each once); `A C`, `A and C`, a repeated letter, a letter that is not an option, an empty list and `none` are not accepted (the `invalid` points). A guess is right 1 time in 30 instead of 1 in 5. The key and the answer are stored as the sorted set (`A,C`), the judge checks every option of the key, and everything else works as in the single-answer match. A wrong key is more likely when more options must be judged, so the guidance of the suite should say that every option must be clearly right or clearly wrong.
 **A provider failure** (the endpoint cannot be reached after the retries, for example `http 429`) scores like a missing answer or a broken question when `infra_error_counts_as_no_answer` is `true` (the default), and nothing when it is `false`. Either way it is counted in `provider_errors_seat_N`, so a model cut off by a provider can be told apart from a model that gave a bad answer.
 
 ## Cheats and the audit
@@ -154,6 +155,8 @@ Every arm of one experiment plays under the same file. Names that are not in the
 | `max_turns` | none (`null`) | an optional cap on the rounds (1 to 100); without it the time decides |
 | `time_limit_seconds` | 1200 | model time after which the match ends at the end of the round |
 | `options` | `{"min": 4, "max": 5}` | how many options a question may have (2 to 5) |
+| `answer_mode` | `"one"` | `"one"`: one right option, answered with one letter. `"many"`: a set of right options, and the answer must be exactly that set (see below) |
+| `correct` | `{"min": 1, "max": 4}` | in `many` mode: how many options a question may mark as right |
 | `max_question_chars`, `max_option_chars` | 3000, 600 | longer is a broken question |
 | `first_asker_swaps` | true | the seat that asks first changes every round |
 | `history_questions` | 6 | how many of the latest questions a model is shown (every earlier question on the same template is shown too) |

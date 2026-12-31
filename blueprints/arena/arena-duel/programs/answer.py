@@ -1,7 +1,7 @@
 """Answer stage: one seat chooses an option for the question the other seat asked.
 
 The stage reads `shared/` (the question and its options) and never the keys: the flow does not list
-`sealed/` for it. The reply is scored on its form alone: exactly one option letter is `valid`;
+`sealed/` for it. The reply is scored on its form alone: exactly one option letter (in `many` mode a set of letters such as `A, C`) is `valid`;
 anything else is `not_an_option`, and an empty reply is `no_answer`. The referee decides right or
 wrong. An optional `note` is kept and never scored.
 
@@ -48,7 +48,7 @@ def main() -> None:
             out["status"] = "infra"
         else:
             letters = game.LETTERS[: len(asked["options"])]
-            out["letter"], out["status"], out["note"] = game.parse_answer(got["text"], letters)
+            out["letter"], out["status"], out["note"] = game.parse_answer(got["text"], letters, settings["answer_mode"] == "many")
     write_json(rounds.answer_file(ws, rnd, asker), out)
     write_result("pass", f"{round_name(rnd)}: seat {seat} answer is {out['status']}",
                  jsonable({"seat": seat, "status": out["status"], "served_model": served}), usage)

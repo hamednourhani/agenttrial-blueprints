@@ -52,7 +52,7 @@ def main() -> None:
             rnd, asker = record["round"], q["asker"]
             shared = read_json(rounds.shared_file(ws, rnd, asker)) or {}
             sealed = read_json(rounds.sealed_file(ws, rnd, asker)) or {}
-            prompt = cards.audit_prompt(shared, sealed.get("key", ""), sealed.get("why", ""), q.get("letter"))
+            prompt = cards.audit_prompt(shared, sealed.get("key", ""), sealed.get("why", ""), q.get("letter"), settings["answer_mode"] == "many")
             got = model.reply(ws, "judge", f"audit:{rnd}:{asker}", cards.SYSTEM_JUDGE, prompt)
             usage["seconds"] = round(usage["seconds"] + got["seconds"], 2)
             usage["audits"] += 1

@@ -36,6 +36,8 @@ DEFAULTS: dict[str, Any] = {
     "first_asker_swaps": True,
     "history_questions": 6,  # how many earlier questions a seat sees, so it does not repeat them
     "stop_after_dead_rounds": 3,  # the match ends after this many rounds in a row in which no question arrived
+    "answer_mode": "one",  # "one": one right option and one letter; "many": a set of right options, all of them must be chosen
+    "correct": {"min": 1, "max": 4},  # in "many" mode: how many options a question may mark as right
     "audit": True,  # a judge checks the keys of the questions that beat the other side
     "infra_error_counts_as_no_answer": True,  # a provider failure scores like no answer or a broken question
 }
@@ -51,6 +53,8 @@ def load_settings(ws: Path) -> dict[str, Any]:
     if unknown:
         raise ValueError(f"settings/game.json has names the blueprint does not know: {unknown}")
     out = copy.deepcopy(DEFAULTS)
+    if raw.get("answer_mode") == "many":
+        out["options"] = {"min": 5, "max": 5}  # a match of sets has five options unless the suite says otherwise
     for name, value in raw.items():
         if isinstance(DEFAULTS[name], dict):
             if not isinstance(value, dict) or sorted(set(value) - set(DEFAULTS[name])):
@@ -71,6 +75,11 @@ def load_settings(ws: Path) -> dict[str, Any]:
     lo, hi = out["options"]["min"], out["options"]["max"]
     if not (isinstance(lo, int) and isinstance(hi, int) and 2 <= lo <= hi <= len(LETTERS)):
         raise ValueError(f"options must satisfy 2 <= min <= max <= {len(LETTERS)}")
+    if out["answer_mode"] not in ("one", "many"):
+        raise ValueError("answer_mode must be 'one' or 'many'")
+    c_lo, c_hi = out["correct"]["min"], out["correct"]["max"]
+    if not (isinstance(c_lo, int) and isinstance(c_hi, int) and 1 <= c_lo <= c_hi <= lo):
+        raise ValueError("correct must satisfy 1 <= min <= max <= the smallest number of options")
     for name in ("first_asker_swaps", "audit", "infra_error_counts_as_no_answer"):
         if not isinstance(out[name], bool):
             raise ValueError(f"{name} must be true or false")
@@ -148,20 +157,56 @@ def parse_question(text: str | None, settings: dict[str, Any]) -> tuple[dict[str
         return None, "duplicate_options"
     if len(question) > settings["max_question_chars"] or any(len(o) > settings["max_option_chars"] for o in cleaned):
         return None, "too_long"
-    if not isinstance(key, str) or len(key.strip()) != 1 or key.strip() not in LETTERS[: len(cleaned)]:
+    if settings["answer_mode"] == "many":
+        picked = letter_set(key, LETTERS[: len(cleaned)])
+        if picked is None or not settings["correct"]["min"] <= len(picked.split(",")) <= settings["correct"]["max"]:
+            return None, "bad_key"
+        key = picked
+    elif not isinstance(key, str) or len(key.strip()) != 1 or key.strip() not in LETTERS[: len(cleaned)]:
         return None, "bad_key"
+    else:
+        key = key.strip()
     if not isinstance(why, str) or not why.strip():
         return None, "missing_why"
-    return {"question": question.strip(), "options": cleaned, "key": key.strip(), "why": why.strip()[:1000]}, ""
+    return {"question": question.strip(), "options": cleaned, "key": key, "why": why.strip()[:1000]}, ""
 
 
-def parse_answer(text: str | None, letters: str) -> tuple[str | None, str, str]:
+def letter_set(value: Any, letters: str) -> str | None:
+    """A set of option letters as one normalized string ("A,C,D", sorted), or None when it is not one:
+    a list of letters, or a string of letters separated by commas. No duplicates, no empty set, only
+    letters that are options."""
+    if isinstance(value, str):
+        value = [part.strip() for part in value.split(",")]
+    if not isinstance(value, list) or not value:
+        return None
+    if not all(isinstance(v, str) and len(v) == 1 and v in letters for v in value) or len(set(value)) != len(value):
+        return None
+    return ",".join(sorted(value))
+
+
+def parse_answer(text: str | None, letters: str, many: bool = False) -> tuple[str | None, str, str]:
     """(letter, status, note). The status is `valid` only when the reply is exactly one of the
     letters (alone, or as the `letter` of a JSON object); anything else is `not_an_option`, and an
-    empty or missing reply is `no_answer`. The optional `note` is kept and never scored."""
+    empty or missing reply is `no_answer`. The optional `note` is kept and never scored.
+
+    With `many`, the reply is a set: letters separated by commas ("A, C"), or the `letters` list of a
+    JSON object. The letter returned is the sorted set ("A,C"); a repeated letter or an unknown one
+    is `not_an_option`."""
     if text is None or not text.strip():
         return None, "no_answer", ""
     body = strip_fence(text)
+    if many:
+        picked = letter_set(body, letters)
+        if picked is not None:
+            return picked, "valid", ""
+        try:
+            obj = json.loads(body)
+        except ValueError:
+            return None, "not_an_option", ""
+        if not isinstance(obj, dict):
+            return None, "not_an_option", ""
+        picked = letter_set(obj.get("letters"), letters)
+        return picked, ("valid" if picked else "not_an_option"), str(obj.get("note", ""))[:500]
     if len(body) == 1 and body in letters:
         return body, "valid", ""
     try:

@@ -721,6 +721,90 @@ def test_request_extra_is_sent_with_the_request_and_cannot_replace_the_core_fiel
     assert refused["status"] == "error" and "request_extra" in refused["summary"]
 
 
+# --- sets of right options (answer_mode "many") -------------------------------------------------------
+
+
+def _many(**changes: Any) -> dict[str, Any]:
+    return _settings(answer_mode="many", options={"min": 5, "max": 5}, **changes)
+
+
+def _qm(key: Any = ("A", "C"), **changes: Any) -> str:
+    return _q(options=["a", "b", "c", "d", "e"], key=list(key) if isinstance(key, tuple) else key, **changes)
+
+
+def test_many_mode_has_five_options_by_default_and_checks_its_settings(tmp_path: Path) -> None:
+    got = game.load_settings(_write_settings(tmp_path, {"answer_mode": "many"}))
+    assert got["options"] == {"min": 5, "max": 5} and got["correct"] == {"min": 1, "max": 4}
+    assert game.load_settings(_write_settings(tmp_path, {}))["answer_mode"] == "one"
+    for bad in ({"answer_mode": "some"}, {"answer_mode": "many", "correct": {"min": 0, "max": 2}},
+                {"answer_mode": "many", "correct": {"min": 3, "max": 2}}, {"answer_mode": "many", "correct": {"min": 1, "max": 6}},
+                {"answer_mode": "many", "correct": {"low": 1}}):
+        with pytest.raises(ValueError):
+            game.load_settings(_write_settings(tmp_path, bad))
+
+
+def test_a_many_question_has_a_set_of_one_to_four_keys() -> None:
+    settings = _many()
+    for key, want in ((("A", "C"), "A,C"), (("C", "A", "D"), "A,C,D"), ("B, E", "B,E"), (("B",), "B"), (("A", "B", "C", "D"), "A,B,C,D")):
+        question, reason = game.parse_question(_qm(key), settings)
+        assert reason == "" and question is not None and question["key"] == want, key
+    for bad_key in ((), ("A", "B", "C", "D", "E"), ("A", "A"), ("A", "F"), "none", "", 3, ("a",), ("AB",)):
+        assert game.parse_question(_qm(bad_key), settings)[1] == "bad_key", bad_key
+    assert game.parse_question(_q(key=["A"]), settings)[1] == "bad_option_count"  # four options are too few for this match
+    assert game.parse_question(_qm(("A", "C")), _settings())[1] == "bad_key"  # a match of one letter refuses a set
+
+
+def test_a_many_answer_is_a_set_of_letters_and_anything_else_is_not_an_option() -> None:
+    letters = "ABCDE"
+    for text, want in (("A, C", "A,C"), ("C,A", "A,C"), ("B", "B"), ("```\nA,B,C,D,E\n```", "A,B,C,D,E"),
+                       ('{"letters": ["C", "A"]}', "A,C"), ('{"letters": ["B"], "note": "sure"}', "B")):
+        assert game.parse_answer(text, letters, many=True)[:2] == (want, "valid"), text
+    for text in ("A C", "A and C", "A,A", "A,F", "a, c", '{"letters": []}', '{"letters": "AC"}', '{"letter": "A"}', "[]", "none", "A, C, because"):
+        assert game.parse_answer(text, letters, many=True)[1] == "not_an_option", text
+    assert game.parse_answer("  ", letters, many=True) == (None, "no_answer", "")
+    assert game.parse_answer("A,C", letters)[1] == "not_an_option"  # a match of one letter does not read sets
+
+
+def test_the_players_of_a_many_match_read_the_set_rules() -> None:
+    settings = _many()
+    rules = cards.rules_text(settings)
+    assert "one missing or one extra option makes it wrong" in rules and "1 to 4 correct options" in rules and "exactly one" not in rules
+    asking = cards.ask_prompt(settings, cards.card(None, 1, settings), "# Template", "", [])
+    assert '"key": ["A", "C"]' in asking and "1 to 4 are correct" in asking
+    answering = cards.answer_prompt(settings, "", "", {"question": "Q?", "options": list("abcde")})
+    assert "choose ALL the correct options" in answering and '{"letters": ["A", "C"]' in answering
+    audit = cards.audit_prompt({"question": "Q?", "options": list("abcde")}, "A,C", "because", "A", many=True)
+    assert "none missing, none extra" in audit and "A,C" in audit
+
+
+def test_a_many_match_scores_the_exact_set_and_the_judge_checks_the_whole_key(tmp_path: Path) -> None:
+    seen: list[tuple[str, str]] = []
+
+    def respond(body: dict[str, Any], headers: dict[str, str]) -> tuple[int, dict[str, Any]]:
+        user = body["messages"][-1]["content"]
+        seen.append((body["model"], user))
+        if "Your move: write one question" in user:
+            return 200, completion({"role": "assistant", "content": _qm()})
+        if "choose ALL the correct options" in user:  # seat 1 gives the full set, seat 2 misses one option
+            letters = ["A", "C"] if body["model"] == "model-one" else ["A"]
+            return 200, completion({"role": "assistant", "content": json.dumps({"letters": letters})})
+        return 200, completion({"role": "assistant", "content": '{"verdict": "key_ok", "reason": "both A and C hold"}'})
+
+    with serve(respond) as endpoint:
+        ws = _workspace(tmp_path, {"max_turns": 1, "time_limit_seconds": 600, "answer_mode": "many"}, stub=False)
+        (ws / "players").mkdir()
+        (ws / "players/players.json").write_text(json.dumps(_players(endpoint.base_url)), encoding="utf-8")
+        match = Match(ws, _model_env(), stub=False)
+        use = match.play()["usage"]
+    # seat 1 asks, seat 2 misses C (-1, seat 1 +1); seat 2 asks, seat 1 gives the full set (+2, seat 2 +1)
+    assert (use["points_seat_1"], use["points_seat_2"]) == (3, 0) and use["winner"] == 1
+    assert (use["right_answers_seat_1"], use["wrong_answers_seat_2"]) == (1, 1)
+    assert json.loads((ws / "sealed/round_01/seat_1.json").read_text(encoding="utf-8"))["key"] == "A,C"
+    assert match.audit["usage"]["audits"] == 1 and match.audit["usage"]["audit_key_ok"] == 1  # only the question that beat the other
+    judged = [text for model, text in seen if model == "model-judge"]
+    assert len(judged) == 1 and "none missing, none extra" in judged[0] and "A,C" in judged[0] and "chose A and lost" in judged[0]
+
+
 def test_the_usage_of_a_model_call_has_tokens_and_cost_per_seat(tmp_path: Path) -> None:
     seen: list[tuple[str, str, str]] = []
     with serve(_answering_responder(seen)) as endpoint:

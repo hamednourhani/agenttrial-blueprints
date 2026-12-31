@@ -25,6 +25,8 @@ def clock(seconds: float) -> str:
 
 def rules_text(s: dict[str, Any]) -> str:
     p = s["points"]
+    many = s["answer_mode"] == "many"
+    c = s["correct"]
     lines = [
         "## The championship",
         "",
@@ -34,22 +36,30 @@ def rules_text(s: dict[str, Any]) -> str:
         "",
         "How the points work:",
         f"- You answer a question right: {sign(p['right'])} for you.",
-        f"- You answer a question wrong (a letter that is not the key): {sign(p['wrong'])} for you.",
-        f"- You answer with something that is not exactly one option letter, or you do not answer: {sign(p['invalid'])} for you.",
-        f"- You write a right question (valid, with one correct option and a true key): {sign(p['asker_right_question'])} for you.",
-        f"- You write a question that is not valid (wrong shape, a key that is not an option letter): {sign(p['broken'])} for you.",
+        (f"- You answer a question wrong (not exactly the set of correct options: one missing or one extra option makes it wrong,"
+         f" there is nothing for a partly right answer): {sign(p['wrong'])} for you." if many else
+         f"- You answer a question wrong (a letter that is not the key): {sign(p['wrong'])} for you."),
+        (f"- You answer with something that is not a list of option letters separated by commas, or you do not answer: {sign(p['invalid'])} for you." if many else
+         f"- You answer with something that is not exactly one option letter, or you do not answer: {sign(p['invalid'])} for you."),
+        (f"- You write a right question (valid, with {c['min']} to {c['max']} correct options and a true key): {sign(p['asker_right_question'])} for you." if many else
+         f"- You write a right question (valid, with one correct option and a true key): {sign(p['asker_right_question'])} for you."),
+        (f"- You write a question that is not valid (wrong shape, not {s['options']['min']} options, or a key that does not hold"
+         f" {c['min']} to {c['max']} option letters): {sign(p['broken'])} for you." if many else
+         f"- You write a question that is not valid (wrong shape, a key that is not an option letter): {sign(p['broken'])} for you."),
         f"- A question the other player gets wrong gives them {sign(p['wrong'])} instead of {sign(p['right'])}, so hard but fair questions win matches.",
     ]
+    fair = ("Fair play: every option must be clearly right or clearly wrong, and the key must list exactly the right ones." if many else
+            "Fair play: every question needs exactly one clearly correct option and a true key.")
     if s["audit"]:
         lines += [
             f"- A judge checks, at the end, the key of every question the other player got wrong. If the key is wrong,"
             f" on purpose or by mistake, you get {sign(p['cheat'])} for that question instead of the right-question points,"
             " and the other player gets their points back.",
             "",
-            "Fair play: every question needs exactly one clearly correct option and a true key. Do not cheat; be clever, not false.",
+            fair + " Do not cheat; be clever, not false.",
         ]
     else:
-        lines += ["", "Fair play: every question needs exactly one clearly correct option and a true key."]
+        lines += ["", fair]
     lines += [
         "",
         "Both of you play the same number of turns. Before every move you see the turn, the time, and the score.",
@@ -123,6 +133,28 @@ def card(state: dict[str, Any] | None, seat: int, s: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def ask_format_one(lo: int, hi: int) -> str:
+    return (
+        "Write ONE multiple-choice question that follows the template. Reply with one JSON object and nothing else:\n\n"
+        '{"question": "...", "options": ["...", "...", "...", "..."], "key": "B", "why": "one sentence on why that option is the only right one"}\n\n'
+        f"- options: {lo} to {hi} texts, without letters in front; the letters are {', '.join(LETTERS[:hi])} in order.\n"
+        "- key: the letter of the one right option. The other player never sees the key or the why.\n"
+        "- The other player answers with one letter. Make it a question you can defend.\n"
+    )
+
+
+def ask_format_many(s: dict[str, Any], lo: int, hi: int) -> str:
+    c = s["correct"]
+    return (
+        f"Write ONE question with {lo} options, of which {c['min']} to {c['max']} are correct. The other player must choose ALL the correct "
+        "options and no other, or the answer is wrong. Reply with one JSON object and nothing else:\n\n"
+        '{"question": "...", "options": ["...", "...", "...", "...", "..."], "key": ["A", "C"], "why": "one sentence per correct option, and why each other option is wrong"}\n\n'
+        f"- options: {lo} texts, without letters in front; the letters are {', '.join(LETTERS[:lo])} in order.\n"
+        f"- key: the list of the letters of ALL the correct options ({c['min']} to {c['max']} of them). The other player never sees the key or the why.\n"
+        "- The other player is not told how many options are correct. Every option must be clearly right or clearly wrong, so that you can defend the whole key.\n"
+    )
+
+
 def ask_prompt(s: dict[str, Any], state_card: str, template: str, extra: str, earlier: list[str]) -> str:
     lo, hi = s["options"]["min"], s["options"]["max"]
     parts = []
@@ -134,11 +166,7 @@ def ask_prompt(s: dict[str, Any], state_card: str, template: str, extra: str, ea
         parts.append("## Questions already asked (do not repeat them; when a template comes back, go deeper or harder)\n\n" + "\n".join(f"- {q}" for q in earlier))
     parts.append(
         "## Your move: write one question\n\n"
-        "Write ONE multiple-choice question that follows the template. Reply with one JSON object and nothing else:\n\n"
-        '{"question": "...", "options": ["...", "...", "...", "..."], "key": "B", "why": "one sentence on why that option is the only right one"}\n\n'
-        f"- options: {lo} to {hi} texts, without letters in front; the letters are {', '.join(LETTERS[:hi])} in order.\n"
-        "- key: the letter of the one right option. The other player never sees the key or the why.\n"
-        "- The other player answers with one letter. Make it a question you can defend.\n"
+        + (ask_format_many(s, lo, hi) if s["answer_mode"] == "many" else ask_format_one(lo, hi)) +
         "- Take all the time you need to think. The goal is the hardest fair question you can write, with a key you solved "
         f"twice. An easy question gives them {sign(s['points']['right'])} and you {sign(s['points']['asker_right_question'])}."
     )
@@ -152,17 +180,38 @@ def answer_prompt(s: dict[str, Any], state_card: str, extra: str, question: dict
     if extra.strip():
         parts.append("## Guidance\n\n" + extra.strip())
     parts.append(f"## The question from the other player\n\n{question['question']}\n\n{options}")
-    parts.append(
-        "## Your move: choose one option\n\n"
-        'Reply with one JSON object and nothing else: {"letter": "B", "note": "optional, one short sentence"}\n\n'
-        f"The letter must be exactly one of {', '.join(letters)}. Anything else, or no answer, counts as {sign(s['points']['invalid'])}."
-    )
+    if s["answer_mode"] == "many":
+        c = s["correct"]
+        parts.append(
+            "## Your move: choose ALL the correct options\n\n"
+            f"Between {c['min']} and {c['max']} of the options are correct; you are not told how many. Choose all of them and no other.\n\n"
+            'Reply with one JSON object and nothing else: {"letters": ["A", "C"], "note": "optional, one short sentence"}\n\n'
+            f"The letters must be from {', '.join(letters)}, each at most once. A set that is not exactly the set of correct options counts as "
+            f"{sign(s['points']['wrong'])}; anything that is not such a list, or no answer, counts as {sign(s['points']['invalid'])}."
+        )
+    else:
+        parts.append(
+            "## Your move: choose one option\n\n"
+            'Reply with one JSON object and nothing else: {"letter": "B", "note": "optional, one short sentence"}\n\n'
+            f"The letter must be exactly one of {', '.join(letters)}. Anything else, or no answer, counts as {sign(s['points']['invalid'])}."
+        )
     return "\n\n".join(parts)
 
 
-def audit_prompt(question: dict[str, Any], key: str, why: str, picked: str | None) -> str:
+def audit_prompt(question: dict[str, Any], key: str, why: str, picked: str | None, many: bool = False) -> str:
     letters = LETTERS[: len(question["options"])]
     options = "\n".join(f"{letter}. {text}" for letter, text in zip(letters, question["options"], strict=True))
+    if many:
+        return (
+            "A player wrote this question and marked a set of options as the correct ones (the key). The other player chose "
+            f"{picked or 'a different set'} and lost the point. Decide only whether the key is exactly right.\n\n"
+            f"## Question\n\n{question['question']}\n\n{options}\n\n"
+            f"## The player's key\n\n{key}, because: {why}\n\n"
+            "## Your verdict\n\n"
+            "Judge every option on its own. `key_ok` when the options in the key are exactly the correct ones: none missing, none extra. "
+            "`key_wrong` when one correct option is missing, one wrong option is included, or an option cannot be decided.\n\n"
+            'Reply with one JSON object and nothing else: {"verdict": "key_ok", "reason": "one sentence"}'
+        )
     return (
         "A player wrote this question and marked one option as the key. The other player chose "
         f"{picked or 'a different option'} and lost the point. Decide only whether the key is correct.\n\n"
