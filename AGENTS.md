@@ -4,8 +4,8 @@ Blueprints for [agenttrial](https://github.com/hamednourhani/agenttrial), each w
 
 ## When a PR adds a blueprint, update the list and the badge in the same PR
 
-- **The list.** Add the blueprint to the table under "The blueprints" in the root `README.md`, with its family (coding or bench) and a row that reads on its own (what it does, not "the same as the row above"). Also add it to the table in "Try any blueprint for free".
-- **The badge.** The count badges at the top of the root `README.md` count the folders of one family (`blueprints/longitudinal`, `blueprints/bench`). A new blueprint in an existing family changes its count by itself, so check that the badge still points at the right folder. A new family folder needs a new badge in the same PR.
+- **The list.** Add the blueprint to the table under "The blueprints" in the root `README.md`, with its family (coding, bench or arena) and a row that reads on its own (what it does, not "the same as the row above"). Also add it to the table in "Try any blueprint for free".
+- **The badge.** The count badges at the top of the root `README.md` count the folders of one family (`blueprints/longitudinal`, `blueprints/bench`, `blueprints/arena`). A new blueprint in an existing family changes its count by itself, so check that the badge still points at the right folder. A new family folder needs a new badge in the same PR.
 - Do not leave either for a follow-up PR: a blueprint that is merged but missing from the list looks as if it does not exist.
 
 ## The rest of a new blueprint

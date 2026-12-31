@@ -1,0 +1,34 @@
+kind: Treatment
+version: v6
+name: stub
+spec:
+  description: "No model: every ask, answer and audit replays a canned reply from stub/script.json. Free. The script plays three rounds that show every way a question can score."
+  stages:
+    ask_first:
+      run:
+        pass_env: []
+        env: {STUB_SCRIPT: stub/script.json}
+      read_add: [stub, players]
+    answer_second:
+      run:
+        pass_env: []
+        env: {STUB_SCRIPT: stub/script.json}
+      read_add: [stub, players]
+    ask_second:
+      run:
+        pass_env: []
+        env: {STUB_SCRIPT: stub/script.json}
+      read_add: [stub, players]
+    answer_first:
+      run:
+        pass_env: []
+        env: {STUB_SCRIPT: stub/script.json}
+      read_add: [stub, players]
+    audit:
+      run:
+        pass_env: []
+        env: {STUB_SCRIPT: stub/script.json}
+      read_add: [stub, players]
+  files:
+    - {from: stub, to: stub}
+    - {from: players, to: players}

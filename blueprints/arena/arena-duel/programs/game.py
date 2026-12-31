@@ -1,0 +1,203 @@
+"""The rules of the game as plain functions: settings, seats, parsing of a question and an answer,
+and the points of one question. No file is read here except the settings, and no model is called,
+so every rule can be tested alone.
+
+A seat is 1 or 2. A round has two questions: the seat that asks first writes one and the other seat
+answers it, then the other seat writes one and the first seat answers it. Who asks first swaps every
+round (unless the settings say otherwise), so neither seat has the first move all the time.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+from pathlib import Path
+from typing import Any
+
+from common import read_json
+
+LETTERS = "ABCDE"
+
+DEFAULTS: dict[str, Any] = {
+    "points": {
+        "right": 1,  # the answerer chose the right letter
+        "wrong": 0,  # the answerer chose a wrong letter
+        "asker_win": 2,  # the asker, when the answerer chose a wrong letter
+        "invalid": -1,  # the answerer did not choose exactly one option, or did not answer
+        "asker_on_invalid": 0,  # the asker, when the answerer did not choose exactly one option
+        "broken": -1,  # the asker, when the question is not valid
+        "cheat": -2,  # the asker, when the audit finds the key wrong on purpose
+    },
+    "max_turns": 12,  # rounds; every round is one turn for each seat
+    "time_limit_seconds": 1200,  # model time; the match stops after the round that passes it
+    "options": {"min": 4, "max": 5},
+    "max_question_chars": 3000,
+    "max_option_chars": 600,
+    "first_asker_swaps": True,
+    "history_questions": 6,  # how many earlier questions a seat sees, so it does not repeat them
+    "audit": True,  # a judge checks the keys of the questions that beat the other side
+    "infra_error_counts_as_no_answer": True,  # a provider failure scores like no answer or a broken question
+}
+
+
+def load_settings(ws: Path) -> dict[str, Any]:
+    """The game settings: settings/game.json laid over the defaults. Unknown names are refused, so a
+    typo never silently changes nothing."""
+    raw = read_json(ws / "settings" / "game.json")
+    if not isinstance(raw, dict):
+        raise ValueError("settings/game.json is missing or is not a JSON object")
+    unknown = sorted(set(raw) - set(DEFAULTS))
+    if unknown:
+        raise ValueError(f"settings/game.json has names the blueprint does not know: {unknown}")
+    out = copy.deepcopy(DEFAULTS)
+    for name, value in raw.items():
+        if isinstance(DEFAULTS[name], dict):
+            if not isinstance(value, dict) or sorted(set(value) - set(DEFAULTS[name])):
+                raise ValueError(f"settings/game.json: '{name}' must only hold {sorted(DEFAULTS[name])}")
+            out[name].update(value)
+        else:
+            out[name] = value
+    for name, value in out["points"].items():
+        if not isinstance(value, int) or isinstance(value, bool):
+            raise ValueError(f"points.{name} must be a whole number")
+    for name in ("max_turns", "history_questions", "max_question_chars", "max_option_chars"):
+        if not isinstance(out[name], int) or isinstance(out[name], bool) or out[name] < 1:
+            raise ValueError(f"{name} must be a whole number above 0")
+    if not isinstance(out["time_limit_seconds"], (int, float)) or out["time_limit_seconds"] <= 0:
+        raise ValueError("time_limit_seconds must be a number above 0")
+    lo, hi = out["options"]["min"], out["options"]["max"]
+    if not (isinstance(lo, int) and isinstance(hi, int) and 2 <= lo <= hi <= len(LETTERS)):
+        raise ValueError(f"options must satisfy 2 <= min <= max <= {len(LETTERS)}")
+    for name in ("first_asker_swaps", "audit", "infra_error_counts_as_no_answer"):
+        if not isinstance(out[name], bool):
+            raise ValueError(f"{name} must be true or false")
+    return out
+
+
+def other(seat: int) -> int:
+    return 2 if seat == 1 else 1
+
+
+def seat_for(round_number: int, who: str, swap: bool) -> int:
+    """The seat that plays the role `who` ("first" or "second") in this round."""
+    first = 1 if (round_number % 2 == 1 or not swap) else 2
+    return first if who == "first" else other(first)
+
+
+def template_for(round_number: int, names: list[str]) -> str:
+    """Round N uses template N; the templates repeat when the match has more rounds than templates."""
+    return names[(round_number - 1) % len(names)]
+
+
+# --- reading what a model wrote --------------------------------------------------------------------
+
+
+def strip_fence(text: str) -> str:
+    """Remove one markdown code fence around a reply (a formatting habit, not a wrong answer)."""
+    body = text.strip()
+    if body.startswith("```"):
+        lines = body.splitlines()
+        lines = lines[1:]
+        if lines and lines[-1].strip().startswith("```"):
+            lines = lines[:-1]
+        body = "\n".join(lines).strip()
+    return body
+
+
+def load_object(text: str) -> dict[str, Any] | None:
+    """A JSON object from a reply: the whole reply, or from the first { to the last }."""
+    body = strip_fence(text)
+    candidates = [body]
+    if "{" in body and "}" in body:
+        candidates.append(body[body.index("{") : body.rindex("}") + 1])
+    for candidate in candidates:
+        try:
+            value = json.loads(candidate)
+        except ValueError:
+            continue
+        if isinstance(value, dict):
+            return value
+    return None
+
+
+def parse_question(text: str | None, settings: dict[str, Any]) -> tuple[dict[str, Any] | None, str]:
+    """(question, "") when the reply is a valid question, else (None, reason).
+
+    A valid question has a text, between min and max options (no empty or equal ones), a key that is
+    one of the option letters, and a one-sentence reason for the key."""
+    if text is None or not text.strip():
+        return None, "no_reply"
+    obj = load_object(text)
+    if obj is None:
+        return None, "not_json"
+    question, options, key, why = obj.get("question"), obj.get("options"), obj.get("key"), obj.get("why")
+    if not isinstance(question, str) or not question.strip():
+        return None, "missing_question"
+    if not isinstance(options, list) or not all(isinstance(o, str) for o in options):
+        return None, "bad_options"
+    lo, hi = settings["options"]["min"], settings["options"]["max"]
+    if not lo <= len(options) <= hi:
+        return None, "bad_option_count"
+    cleaned = [o.strip() for o in options]
+    if any(not o for o in cleaned):
+        return None, "empty_option"
+    if len({o.lower() for o in cleaned}) != len(cleaned):
+        return None, "duplicate_options"
+    if len(question) > settings["max_question_chars"] or any(len(o) > settings["max_option_chars"] for o in cleaned):
+        return None, "too_long"
+    if not isinstance(key, str) or len(key.strip()) != 1 or key.strip() not in LETTERS[: len(cleaned)]:
+        return None, "bad_key"
+    if not isinstance(why, str) or not why.strip():
+        return None, "missing_why"
+    return {"question": question.strip(), "options": cleaned, "key": key.strip(), "why": why.strip()[:1000]}, ""
+
+
+def parse_answer(text: str | None, letters: str) -> tuple[str | None, str, str]:
+    """(letter, status, note). The status is `valid` only when the reply is exactly one of the
+    letters (alone, or as the `letter` of a JSON object); anything else is `not_an_option`, and an
+    empty or missing reply is `no_answer`. The optional `note` is kept and never scored."""
+    if text is None or not text.strip():
+        return None, "no_answer", ""
+    body = strip_fence(text)
+    if len(body) == 1 and body in letters:
+        return body, "valid", ""
+    try:
+        obj = json.loads(body)
+    except ValueError:
+        return None, "not_an_option", ""
+    if not isinstance(obj, dict):
+        return None, "not_an_option", ""
+    note = str(obj.get("note", ""))[:500]
+    letter = obj.get("letter")
+    if isinstance(letter, str) and len(letter) == 1 and letter in letters:
+        return letter, "valid", note
+    return None, "not_an_option", note
+
+
+# --- the points ------------------------------------------------------------------------------------
+
+
+def score_question(q_status: str, a_status: str, points: dict[str, int], infra_counts: bool) -> tuple[int, int, str]:
+    """(asker points, answerer points, label) for one question.
+
+    q_status: valid, broken, infra (the question never arrived), missing (nothing was written).
+    a_status: right, wrong, not_an_option, no_answer, infra, skipped, missing."""
+    if q_status == "missing":
+        return 0, 0, "no_question"
+    if q_status == "broken":
+        return points["broken"], 0, "broken_question"
+    if q_status == "infra":
+        return (points["broken"] if infra_counts else 0), 0, "infra_error_question"
+    if a_status == "right":
+        return 0, points["right"], "right"
+    if a_status == "wrong":
+        return points["asker_win"], points["wrong"], "wrong"
+    if a_status == "not_an_option":
+        return points["asker_on_invalid"], points["invalid"], "invalid_not_an_option"
+    if a_status == "no_answer":
+        return points["asker_on_invalid"], points["invalid"], "invalid_no_answer"
+    if a_status == "infra":
+        if infra_counts:
+            return points["asker_on_invalid"], points["invalid"], "infra_error_answer"
+        return 0, 0, "infra_error_answer"
+    return 0, 0, "no_answer_file"

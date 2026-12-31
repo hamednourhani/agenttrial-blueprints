@@ -6,6 +6,7 @@
 #   scripts/check-containers.sh go java      only these
 #   scripts/check-containers.sh python-dev-judge-gate   a blueprint by its full folder name
 #   scripts/check-containers.sh bench-answer-score      the bench blueprint (blueprints/bench/)
+#   scripts/check-containers.sh arena-duel              the arena blueprint (blueprints/arena/)
 #
 # Run it after any change to a blueprint, and before a release. The pytest suite in tests/ runs
 # the programs on the host; this runs the real images and the real flow.
@@ -15,7 +16,7 @@ cd "$(dirname "$0")/.."
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 languages=("$@")
-[ ${#languages[@]} -gt 0 ] || languages=(python go typescript java python-dev-judge-gate bench-answer-score)
+[ ${#languages[@]} -gt 0 ] || languages=(python go typescript java python-dev-judge-gate bench-answer-score arena-duel)
 failed=0
 
 for lang in "${languages[@]}"; do
@@ -23,6 +24,7 @@ for lang in "${languages[@]}"; do
   [ -d "blueprints/longitudinal/$lang" ] && name="$lang"
   blueprint="blueprints/longitudinal/$name"
   [ -d "blueprints/bench/$lang" ] && { name="$lang"; blueprint="blueprints/bench/$name"; }
+  [ -d "blueprints/arena/$lang" ] && { name="$lang"; blueprint="blueprints/arena/$name"; }
   suite="examples/$name"
   runs="$work/$lang"
   echo "== $lang"
@@ -40,7 +42,7 @@ for lang in "${languages[@]}"; do
   problems=""
   grep -q "^done: " "$work/$lang.out" || problems+=" no 'done' line;"
   grep -q "Stalled: False" "$report" || problems+=" the run stalled;"
-  if [ "$lang" != bench-answer-score ]; then
+  if [ "$lang" != bench-answer-score ] && [ "$lang" != arena-duel ]; then
     grep -q "| tries |" "$report" || problems+=" no tries column;"
     grep -q "truncated_responses" "$report" || problems+=" no truncated_responses column;"
   fi
@@ -107,6 +109,19 @@ for f in glob.glob(sys.argv[1] + "/**/tasks/*/score/attempt-*/result/result.json
     got[d["case"]] = d["outcome"]
 if got != want:
     print(got); raise SystemExit(1)
+PY
+  fi
+  # the arena blueprint: the stub match must end as the example's script says (see its README)
+  if [ "$lang" = arena-duel ]; then
+    python3 - "$report" <<'PY' || problems+=" the arena stub match scored wrongly;"
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+totals = dict(re.findall(r"([a-z_0-9]+) (-?[0-9.]+)(?:,|$)", next(l for l in text.splitlines() if l.startswith("Totals:"))))
+want = {"points_seat_1": "-3", "points_seat_2": "3", "winner": "2", "margin": "6", "cheats_seat_1": "1",
+        "counted_rounds": "3", "dropped_turns": "0", "audits": "2"}
+bad = {k: totals.get(k) for k, v in want.items() if totals.get(k) != v}
+if bad:
+    print(bad); raise SystemExit(1)
 PY
   fi
   if [ -n "$problems" ]; then

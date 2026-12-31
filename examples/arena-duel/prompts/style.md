@@ -1,0 +1,1 @@
+Questions are in English and have one short, clear correct option. Make the wrong options tempting: each one should be what a careless reader would pick. Do not write a question whose answer is a matter of opinion.

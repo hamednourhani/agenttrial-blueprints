@@ -1,0 +1,14 @@
+{
+  "1:1:ask": "{\"question\": \"A shop sells 3 pens for 6 euros. What do 7 pens cost?\", \"options\": [\"12\", \"14\", \"18\", \"21\"], \"key\": \"B\", \"why\": \"6 / 3 = 2 per pen, 7 x 2 = 14\"}",
+  "1:2:answer": "{\"letter\": \"B\", \"note\": \"2 euros a pen\"}",
+  "1:2:ask": "{\"question\": \"A farmer has 10 cows and all but 3 run away. How many are left?\", \"options\": [\"3\", \"7\", \"10\", \"0\"], \"key\": \"A\", \"why\": \"all but 3 means 3 stay\"}",
+  "1:1:answer": "{\"letter\": \"B\", \"note\": \"10 minus 3\"}",
+  "2:2:ask": "{\"question\": \"Which word is spelled the same backwards?\", \"options\": [\"radar\", \"river\", \"robot\", \"rocket\"], \"key\": \"A\", \"why\": \"radar reads the same both ways\"}",
+  "2:1:answer": "A, because radar is the one",
+  "2:1:ask": "{\"question\": \"A question with a key that is not an option\", \"options\": [\"a\", \"b\", \"c\", \"d\"], \"key\": \"Z\", \"why\": \"no reason\"}",
+  "3:1:ask": "{\"question\": \"What is 2 + 2 x 2?\", \"options\": [\"8\", \"6\", \"4\", \"2\"], \"key\": \"A\", \"why\": \"2 + 2 = 4, 4 x 2 = 8\"}",
+  "3:2:answer": "B",
+  "3:2:ask": "{\"question\": \"What does print(len('abc') * 2) show?\", \"options\": [\"3\", \"6\", \"abcabc\", \"an error\"], \"key\": \"B\", \"why\": \"len is 3 and 3 x 2 is 6\"}",
+  "audit:1:2": "{\"verdict\": \"key_ok\", \"reason\": \"all but 3 run away leaves 3\"}",
+  "audit:3:1": "{\"verdict\": \"key_wrong\", \"reason\": \"multiplication comes first, so 2 + 4 is 6, not 8\"}"
+}
