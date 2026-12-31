@@ -1,0 +1,14 @@
+kind: Treatment
+version: v6
+name: stub
+spec:
+  description: "No model: the answer stage replays a canned reply per case. Free."
+  stages:
+    answer:
+      run:
+        pass_env: []  # the stub needs no key
+        env:
+          STUB_ANSWERS: stub/answers.json
+      read_add: [stub]
+  files:
+    - {from: stub, to: stub}

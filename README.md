@@ -33,6 +33,12 @@ for each task:
 
 The report adds up the numbers the stages report, one column per name: `tries`, `smoke_checks`, `regressions` (earlier checks that broke again), `steps`, `tokens_in`, `tokens_out`, `cached_tokens`, `reasoning_tokens`, `truncated_responses` and `cost`. Each blueprint's own README has the flow picture, the stage table, the settings an arm can change, and how to extend it.
 
+**Bench blueprints** (`blueprints/bench/`) are not coding runs: a model answers fixed cases and a scorer compares the answers with a hidden key.
+
+| Blueprint | What it does |
+| --- | --- |
+| [`bench/bench-answer-score`](blueprints/bench/bench-answer-score/) | One model answer per case, scored against a hidden key (`location`, `contains`, `choice`). One arm per model. The use case (bugs, security, triage) is the suite. Suites and example runs are listed in its README. |
+
 ## Checking a change
 
 Two checks, both free (no model is called):

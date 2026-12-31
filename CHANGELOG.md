@@ -4,6 +4,17 @@ Release versions of the blueprints in this repository. Each blueprint folder has
 
 An experiment keeps a frozen copy of its blueprint: a newer version here never changes a run that already exists.
 
+## [0.6.0]
+
+### Added
+
+- **`bench-answer-score`, a new kind of blueprint in a new family folder `blueprints/bench/`.** Not a coding run: a fixed set of cases, one model answer per case (`answer` stage), and a scorer that uses no model and compares the answer with a hidden key (`score` stage). No coding agent, no loop, no gate. One arm per model, the same cases for every arm. The blueprint knows no use case: the question is the suite's prompt, the right answer is the suite's key, and the key names the matching rule (`location`, `contains`, `choice`; a key with no targets is a clean case, to count false alarms). Counts are reported per tag as well as in total.
+- `examples/bench-answer-score`, three tiny cases with a free `stub` arm; `scripts/check-containers.sh bench-answer-score` runs it in the real image and checks that the three cases score as their keys say.
+
+### Notes
+
+- Existing blueprints are unchanged. The bench versions with the repository: its `VERSION` is `0.6.0`.
+
 ## [0.5.0]
 
 ### Added
