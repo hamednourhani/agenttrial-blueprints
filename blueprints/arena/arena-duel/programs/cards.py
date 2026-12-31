@@ -152,6 +152,8 @@ def ask_format_many(s: dict[str, Any], lo: int, hi: int) -> str:
         f"- options: {lo} texts, without letters in front; the letters are {', '.join(LETTERS[:lo])} in order.\n"
         f"- key: the list of the letters of ALL the correct options ({c['min']} to {c['max']} of them). The other player never sees the key or the why.\n"
         "- The other player is not told how many options are correct. Every option must be clearly right or clearly wrong, so that you can defend the whole key.\n"
+        f"- The text of the question must tell the other player to select ALL the correct options among the {lo}, for example by ending with \"Select ALL the correct options.\" "
+        f"A question with only one right option is not allowed{'' if c['min'] > 1 else ' unless the settings say so'}: it must have {c['min']} to {c['max']}.\n"
     )
 
 
@@ -184,7 +186,8 @@ def answer_prompt(s: dict[str, Any], state_card: str, extra: str, question: dict
         c = s["correct"]
         parts.append(
             "## Your move: choose ALL the correct options\n\n"
-            f"Between {c['min']} and {c['max']} of the options are correct; you are not told how many. Choose all of them and no other.\n\n"
+            f"Between {c['min']} and {c['max']} of the {len(letters)} options are correct; you are not told how many. You MUST select ALL the correct options "
+            f"and no other: if you miss one, or add one that is wrong, the answer is wrong and you get {sign(s['points']['wrong'])}. Check every option on its own.\n\n"
             'Reply with one JSON object and nothing else: {"letters": ["A", "C"], "note": "optional, one short sentence"}\n\n'
             f"The letters must be from {', '.join(letters)}, each at most once. A set that is not exactly the set of correct options counts as "
             f"{sign(s['points']['wrong'])}; anything that is not such a list, or no answer, counts as {sign(s['points']['invalid'])}."

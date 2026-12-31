@@ -771,8 +771,12 @@ def test_the_players_of_a_many_match_read_the_set_rules() -> None:
     assert "one missing or one extra option makes it wrong" in rules and "1 to 4 correct options" in rules and "exactly one" not in rules
     asking = cards.ask_prompt(settings, cards.card(None, 1, settings), "# Template", "", [])
     assert '"key": ["A", "C"]' in asking and "1 to 4 are correct" in asking
+    assert "Select ALL the correct options." in asking and "it must have 1 to 4" in asking
     answering = cards.answer_prompt(settings, "", "", {"question": "Q?", "options": list("abcde")})
     assert "choose ALL the correct options" in answering and '{"letters": ["A", "C"]' in answering
+    assert "You MUST select ALL the correct options and no other" in answering and "you get -1" in answering
+    two = cards.ask_prompt(_many(correct={"min": 2, "max": 4}), "", "# Template", "", [])
+    assert "2 to 4 are correct" in two and "it must have 2 to 4" in two and "unless the settings say so" not in two
     audit = cards.audit_prompt({"question": "Q?", "options": list("abcde")}, "A,C", "because", "A", many=True)
     assert "none missing, none extra" in audit and "A,C" in audit
 
