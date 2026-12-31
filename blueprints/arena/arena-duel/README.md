@@ -6,22 +6,49 @@ The blueprint knows no topic. The **topics** are the suite's templates, the **ru
 
 Version 0.7.0. The tool is not changed: this is a new shape of blueprint, the same runner as the coding and bench blueprints.
 
-## One round
+## The match in one picture
 
 ```text
-round r of the loop (the match ends when the time is used up)
+ SUITE gives                      ARM gives
+ templates, rules, time           seat 1, seat 2, judge (the models)
+          \                        /
+           v                      v
+  +------------- LOOP, one round at a time ---------------+
+  |                                                        |
+  | 1 ask_first      seat A writes a question + SECRET key |
+  | 2 answer_second  seat B picks one letter (no key)       |
+  | 3 ask_second     seat B writes a question + SECRET key |
+  | 4 answer_first   seat A picks one letter (no key)       |
+  | 5 referee        no model: letters vs keys, gives points|
+  |                  and writes the score card              |
+  |                                                        |
+  |   time left?  yes -> next round, A and B swap roles    |
+  +--------------------------|-----------------------------+
+                             | no: time is used up
+                             v
+   audit   judge model checks the key of every question
+           that won points. A wrong key = cheat, -2
+                             |
+                             v
+   final   no model: adds up points, cheats, the winner
+```
 
-  ask_first       the seat that asks first writes a question for template r
-                  question + options -> shared/        key + why -> sealed/
-  answer_second   the other seat reads the question (never the key) and chooses a letter
-  ask_second      the other seat writes its question for the same template
-  answer_first    the first seat chooses a letter
-  referee         no model: compares each letter with its key, gives the points,
-                  writes the score card; passes when the match is over, else fails
+## One round, with numbers
 
-after the loop:
-  audit           a judge model checks the key of every question that beat the other side
-  final           no model: adds up points, cheats, counted rounds, the winner
+Round 3, seat 1 asks first:
+
+```text
+ seat 1 --question + options--------> shared/   (both can read)
+        --key "A" + why-------------> sealed/   (no answering stage can read it)
+
+ seat 2 reads the question and answers "B"
+        B is not the key A  ->  seat 2 wrong: 0,  seat 1 (the asker): +2
+
+ seat 2 --its own question----------> seat 1 answers
+        no answer at all  ->  seat 1: -1
+
+ referee writes the score card:  "Score: you -1, they 3. You are behind."
+ (the card never holds a key)
 ```
 
 The runner repeats the loop while a stage fails. The referee is the last stage of the loop, so its `fail` means "the match goes on" and its `pass` means "the match is over". It is the only stage that fails in a normal match, so in the report the `tries` column is the number of rounds played. Who asks first swaps every round, so neither seat has the first move all the time.
