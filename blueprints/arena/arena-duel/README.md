@@ -61,7 +61,7 @@ A prompt is built from four parts, in this order:
 3. **The template of the round** (when asking) or **the question** (when answering), and any guidance from the suite's `prompts/` folder.
 4. **The format**: a question is one JSON object (`question`, `options`, `key`, `why`); an answer is one letter, or `{"letter": "B", "note": "..."}`.
 
-A model asking a question also sees the last few questions already asked (`history_questions`), so it does not repeat them.
+A model asking a question also sees the last few questions already asked (`history_questions`) and every earlier question on the same template, each with its round and seat, so it does not repeat them. When a template comes back (the list starts again after the last template), it is told to go deeper or harder.
 
 ## The points
 
@@ -106,7 +106,7 @@ Every arm of one experiment plays under the same file. Names that are not in the
 | `options` | `{"min": 4, "max": 5}` | how many options a question may have (2 to 5) |
 | `max_question_chars`, `max_option_chars` | 3000, 600 | longer is a broken question |
 | `first_asker_swaps` | true | the seat that asks first changes every round |
-| `history_questions` | 6 | how many earlier questions a model is shown |
+| `history_questions` | 6 | how many of the latest questions a model is shown (every earlier question on the same template is shown too) |
 | `audit` | true | the judge checks the keys at the end |
 | `infra_error_counts_as_no_answer` | true | a provider failure scores like no answer or a broken question |
 

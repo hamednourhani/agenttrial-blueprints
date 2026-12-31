@@ -42,7 +42,7 @@ def main() -> None:
         cards.card(load_state(ws), seat, settings),
         template,
         rounds.extra_prompts(ws),
-        rounds.earlier_questions(ws, settings["history_questions"]),
+        rounds.earlier_questions(ws, settings["history_questions"], template_name),
     )
     got = model.reply(ws, str(seat), f"{rnd}:{seat}:ask", cards.SYSTEM_PLAY, prompt)
     if got["ok"]:

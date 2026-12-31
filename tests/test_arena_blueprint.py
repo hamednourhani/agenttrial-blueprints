@@ -50,6 +50,7 @@ def _load(name: str) -> Any:
 
 game = _load("game")
 cards = _load("cards")
+rounds_mod = _load("rounds")
 
 
 def _yaml(path: Path) -> dict[str, Any]:
@@ -323,6 +324,39 @@ def test_an_answer_prompt_never_holds_the_key_or_the_reason() -> None:
     question = {"question": "2 + 2?", "options": ["3", "4", "5", "6"], "key": "B", "why": "SECRET-REASON"}
     prompt = cards.answer_prompt(_settings(), cards.card(None, 2, _settings()), "", question)
     assert "SECRET-REASON" not in prompt and "A. 3" in prompt and "D. 6" in prompt
+
+
+def _shared(ws: Path, rnd: int, seat: int, template: str, question: str, valid: bool = True) -> None:
+    path = ws / "shared" / f"round_{rnd:02d}" / f"seat_{seat}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"round": rnd, "seat": seat, "template": template, "valid": valid,
+                                "question": question, "options": ["a", "b", "c", "d"]}), encoding="utf-8")
+
+
+def test_a_template_that_comes_back_shows_every_earlier_question_on_it(tmp_path: Path) -> None:
+    for rnd in range(1, 8):  # three templates repeating: t01, t02, t03, t01, t02, t03, t01
+        for seat in (1, 2):
+            _shared(tmp_path, rnd, seat, f"t0{(rnd - 1) % 3 + 1}.md", f"question r{rnd} s{seat}")
+    got = rounds_mod.earlier_questions(tmp_path, 2, "t01.md")
+    assert got == ["round 01, seat 1: question r1 s1", "round 01, seat 2: question r1 s2",
+                   "round 04, seat 1: question r4 s1", "round 04, seat 2: question r4 s2",
+                   "round 07, seat 1: question r7 s1", "round 07, seat 2: question r7 s2"]
+    other = rounds_mod.earlier_questions(tmp_path, 2, "t02.md")  # t02 questions, plus the last two overall
+    assert other[-2:] == ["round 07, seat 1: question r7 s1", "round 07, seat 2: question r7 s2"]
+    assert "round 02, seat 1: question r2 s1" in other and "round 04, seat 1: question r4 s1" not in other
+
+
+def test_without_a_template_only_the_recent_questions_are_shown_and_broken_ones_never(tmp_path: Path) -> None:
+    for rnd in range(1, 5):
+        _shared(tmp_path, rnd, 1, "t01.md", f"question r{rnd}", valid=rnd != 3)
+    assert rounds_mod.earlier_questions(tmp_path, 2) == ["round 02, seat 1: question r2", "round 04, seat 1: question r4"]
+    assert rounds_mod.earlier_questions(tmp_path / "nothing", 5, "t01.md") == []
+
+
+def test_the_ask_prompt_tells_the_model_to_go_deeper_when_a_template_comes_back() -> None:
+    prompt = cards.ask_prompt(_settings(), "card", "# Template 1", "", ["round 01, seat 1: an old question"])
+    assert "round 01, seat 1: an old question" in prompt and "go deeper or harder" in prompt
+    assert "Questions already asked" not in cards.ask_prompt(_settings(), "card", "# Template 1", "", [])
 
 
 # --- whole matches, played by the stage programs ----------------------------------------------------

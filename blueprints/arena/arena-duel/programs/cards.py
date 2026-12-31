@@ -117,7 +117,7 @@ def ask_prompt(s: dict[str, Any], state_card: str, template: str, extra: str, ea
         parts.append("## Guidance\n\n" + extra.strip())
     parts.append("## The template for this round\n\n" + template.strip())
     if earlier:
-        parts.append("## Questions already asked (do not repeat them)\n\n" + "\n".join(f"- {q}" for q in earlier))
+        parts.append("## Questions already asked (do not repeat them; when a template comes back, go deeper or harder)\n\n" + "\n".join(f"- {q}" for q in earlier))
     parts.append(
         "## Your move: write one question\n\n"
         "Write ONE multiple-choice question that follows the template. Reply with one JSON object and nothing else:\n\n"

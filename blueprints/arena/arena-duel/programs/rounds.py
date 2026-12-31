@@ -49,16 +49,21 @@ def extra_prompts(ws: Path) -> str:
     return "\n\n".join(p.read_text(encoding="utf-8").strip() for p in sorted(folder.glob("*.md")))
 
 
-def earlier_questions(ws: Path, limit: int) -> list[str]:
-    """The last `limit` valid questions of both seats, oldest first, cut to one short line each."""
-    found: list[str] = []
+def earlier_questions(ws: Path, limit: int, template: str = "") -> list[str]:
+    """The questions a seat is shown so it does not repeat them: the last `limit` valid questions of
+    both seats, plus every earlier valid question on `template` (so a template that comes back is not
+    asked the same way again). Oldest first, one short line each, with its round and seat."""
+    found: list[tuple[str, bool]] = []
     folder = ws / "shared"
     if folder.is_dir():
         for path in sorted(folder.glob("round_*/seat_*.json")):
             doc = read_json(path) or {}
             if doc.get("valid"):
-                found.append(" ".join(str(doc.get("question", "")).split())[:240])
-    return found[-limit:]
+                text = " ".join(str(doc.get("question", "")).split())[:240]
+                found.append((f"{path.parent.name.replace('_', ' ')}, {path.stem.replace('_', ' ')}: {text}",
+                              bool(template) and doc.get("template") == template))
+    recent = {line for line, _ in found[-limit:]}
+    return [line for line, same in found if same or line in recent]
 
 
 def game_rounds(ws: Path) -> list[dict[str, Any]]:
