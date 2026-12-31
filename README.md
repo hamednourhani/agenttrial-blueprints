@@ -13,13 +13,16 @@ A **blueprint** is the machinery of one kind of experiment: the flow (which stag
 
 ## The blueprints
 
-| Blueprint | What it does |
-| --- | --- |
-| [`longitudinal/python-dev-one-gate`](blueprints/longitudinal/python-dev-one-gate/) | A model builds a Python package task by task; one gate re-runs the hidden scenarios of every task so far. |
-| [`longitudinal/python-dev-judge-gate`](blueprints/longitudinal/python-dev-judge-gate/) | `python-dev-one-gate` plus an LLM judge before the gate. The judge only records; compare it with the gate afterwards. |
-| [`longitudinal/go-dev-one-gate`](blueprints/longitudinal/go-dev-one-gate/) | A model builds a Go program task by task; one gate re-runs the hidden scenarios of every task so far. |
-| [`longitudinal/java-dev-one-gate`](blueprints/longitudinal/java-dev-one-gate/) | A model builds a Java (Gradle) program task by task; one gate re-runs the hidden scenarios of every task so far. |
-| [`longitudinal/typescript-dev-one-gate`](blueprints/longitudinal/typescript-dev-one-gate/) | A model builds a TypeScript program task by task; one gate re-runs the hidden scenarios of every task so far. |
+| Family | Blueprint | What it does |
+| --- | --- | --- |
+| coding | [`longitudinal/python-dev-one-gate`](blueprints/longitudinal/python-dev-one-gate/) | A model builds a Python package task by task; one gate re-runs the hidden scenarios of every task so far. |
+| coding | [`longitudinal/python-dev-judge-gate`](blueprints/longitudinal/python-dev-judge-gate/) | `python-dev-one-gate` plus an LLM judge before the gate. The judge only records; compare it with the gate afterwards. |
+| coding | [`longitudinal/go-dev-one-gate`](blueprints/longitudinal/go-dev-one-gate/) | A model builds a Go program task by task; one gate re-runs the hidden scenarios of every task so far. |
+| coding | [`longitudinal/java-dev-one-gate`](blueprints/longitudinal/java-dev-one-gate/) | A model builds a Java (Gradle) program task by task; one gate re-runs the hidden scenarios of every task so far. |
+| coding | [`longitudinal/typescript-dev-one-gate`](blueprints/longitudinal/typescript-dev-one-gate/) | A model builds a TypeScript program task by task; one gate re-runs the hidden scenarios of every task so far. |
+| bench | [`bench/bench-answer-score`](blueprints/bench/bench-answer-score/) | One model answer per case, scored against a hidden key (`location`, `contains`, `choice`). One arm per model. The use case (bugs, security, triage) is the suite. Suites and example runs are listed in its README. |
+
+**Coding blueprints** (`blueprints/longitudinal/`) build a program task by task, with a hidden gate after each task. **Bench blueprints** (`blueprints/bench/`) are not coding runs: a model answers fixed cases and a scorer compares the answers with a hidden key. Both families run on the same tool; only the stages differ.
 
 The `*-dev-one-gate` blueprints, one per language, share one flow (the judge blueprint adds one stage before the gate): the agent and a build check ("smoke") repeat on their own up to 4 times, then the gate runs, and the whole group repeats up to 10 times until the gate passes. Metrics run once per task.
 
@@ -33,12 +36,6 @@ for each task:
 ```
 
 The report adds up the numbers the stages report, one column per name: `tries`, `smoke_checks`, `regressions` (earlier checks that broke again), `steps`, `tokens_in`, `tokens_out`, `cached_tokens`, `reasoning_tokens`, `truncated_responses` and `cost`. Each blueprint's own README has the flow picture, the stage table, the settings an arm can change, and how to extend it.
-
-**Bench blueprints** (`blueprints/bench/`) are not coding runs: a model answers fixed cases and a scorer compares the answers with a hidden key.
-
-| Blueprint | What it does |
-| --- | --- |
-| [`bench/bench-answer-score`](blueprints/bench/bench-answer-score/) | One model answer per case, scored against a hidden key (`location`, `contains`, `choice`). One arm per model. The use case (bugs, security, triage) is the suite. Suites and example runs are listed in its README. |
 
 ## Checking a change
 
