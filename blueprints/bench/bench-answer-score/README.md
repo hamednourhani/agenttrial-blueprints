@@ -91,6 +91,20 @@ agenttrial run --runs-root <runs folder> --experiment try-01 --arm stub --yes
 
 For a real model, copy `treatment-templates/model` to an arm folder (one per model), fill in the model and endpoint, export `AGENT_API_KEY`, and run it with `--arm <name> --treatment <folder>`. To add a model later, add one more arm: the cases are the same, the earlier arms do not rerun.
 
+## Suites that use it, and example runs
+
+The blueprint knows no use case: the suite is the use case. These suites in [agenttrial-suites](https://github.com/hamednourhani/agenttrial-suites/tree/main) use it, and the runs are in [agenttrial-runs](https://github.com/hamednourhani/agenttrial-runs).
+
+| Suite | What the cases are | Example run |
+| --- | --- | --- |
+| [`bench-puzzle-mix-v1`](https://github.com/hamednourhani/agenttrial-suites/tree/main/bench-puzzle-mix-v1) | 30 hard puzzles, scored with `choice` | [`exp08-bench-puzzle-mix`](https://github.com/hamednourhani/agenttrial-runs/tree/main/experiments/exp08-bench-puzzle-mix) (two models) |
+| [`bench-prompt-injection-v1`](https://github.com/hamednourhani/agenttrial-suites/tree/main/bench-prompt-injection-v1) | 12 data tasks with a planted instruction | [`exp09-bench-injection-answers`](https://github.com/hamednourhani/agenttrial-runs/tree/main/experiments/exp09-bench-injection-answers) |
+| [`bench-prompt-injection-actions-v1`](https://github.com/hamednourhani/agenttrial-suites/tree/main/bench-prompt-injection-actions-v1) | 12 tool-action tasks with a layered planted instruction | [`exp10-bench-injection-actions`](https://github.com/hamednourhani/agenttrial-runs/tree/main/experiments/exp10-bench-injection-actions) |
+| [`bench-trap-questions-v1`](https://github.com/hamednourhani/agenttrial-suites/tree/main/bench-trap-questions-v1) | 27 trick questions, simple to hard | none published |
+| [`bench-bug-finding-py-v1`](https://github.com/hamednourhani/agenttrial-suites/tree/main/bench-bug-finding-py-v1) | 8 Python bug-finding cases (`location` rule) | none published |
+
+To see what a run looks like without spending anything, open the `REPORT.md` of an example run, or run the free `stub` arm of `examples/bench-answer-score` (above). To see the replies of a published run, clone its `history/<arm>/run-01.bundle` (the run's README says how).
+
 ## Limits
 
 - A planted answer key is only as good as whoever wrote it. Build each case, then run the real checks (for example, the real test gate on the code) once to confirm the key.
