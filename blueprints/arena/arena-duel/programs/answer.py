@@ -5,6 +5,10 @@ The stage reads `shared/` (the question and its options) and never the keys: the
 anything else is `not_an_option`, and an empty reply is `no_answer`. The referee decides right or
 wrong. An optional `note` is kept and never scored.
 
+With `shuffle_options` the answerer sees the options in a fixed random order (`game.shuffle_order`) and its
+letters are turned back into the asker's letters before they are stored, so the key, the referee and the audit
+never see the shuffled order.
+
 WHO is `first` or `second`: the role of the seat that answers in this round.
 """
 
@@ -39,7 +43,13 @@ def main() -> None:
     if not asked.get("valid"):
         out["status"] = "skipped"  # nothing to answer: the question is missing or broken
     else:
-        prompt = cards.answer_prompt(settings, cards.card(load_state(ws), seat, settings), rounds.extra_prompts(ws), asked)
+        shown = asked
+        order = list(range(len(asked["options"])))
+        if settings["shuffle_options"]:
+            order = game.shuffle_order(len(order), rnd, asker)
+            shown = {**asked, "options": [asked["options"][i] for i in order]}
+        out["order"] = order  # position i of what the answerer saw is the option at this index of the asker's list
+        prompt = cards.answer_prompt(settings, cards.card(load_state(ws), seat, settings), rounds.extra_prompts(ws), shown)
         got = model.reply(ws, str(seat), f"{rnd}:{seat}:answer", cards.SYSTEM_PLAY, prompt)
         served = got["served_model"]
         usage = {"seconds": round(got["seconds"], 2), **got["usage"]}
@@ -49,6 +59,8 @@ def main() -> None:
         else:
             letters = game.LETTERS[: len(asked["options"])]
             out["letter"], out["status"], out["note"] = game.parse_answer(got["text"], letters, settings["answer_mode"] == "many")
+            out["letter_shown"] = out["letter"]  # as the answerer saw it
+            out["letter"] = game.to_original(out["letter"], order)  # as the asker wrote it, which is what the key uses
     write_json(rounds.answer_file(ws, rnd, asker), out)
     write_result("pass", f"{round_name(rnd)}: seat {seat} answer is {out['status']}",
                  jsonable({"seat": seat, "status": out["status"], "served_model": served}), usage)

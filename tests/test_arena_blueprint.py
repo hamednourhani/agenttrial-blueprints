@@ -824,6 +824,52 @@ def test_a_many_match_scores_the_exact_set_and_the_judge_checks_the_whole_key(tm
     assert len(judged) == 1 and "none missing, none extra" in judged[0] and "A,C" in judged[0] and "chose A and lost" in judged[0]
 
 
+def test_the_shuffle_is_a_fixed_permutation_that_changes_the_order() -> None:
+    for rnd in range(1, 9):
+        for asker in (1, 2):
+            order = game.shuffle_order(5, rnd, asker)
+            assert sorted(order) == [0, 1, 2, 3, 4] and order != [0, 1, 2, 3, 4]
+            assert order == game.shuffle_order(5, rnd, asker)  # the same every time, so a run can be replayed
+    assert len({tuple(game.shuffle_order(5, rnd, 1)) for rnd in range(1, 9)}) > 3  # and not the same in every round
+    assert game.shuffle_order(1, 1, 1) == [0]
+
+
+def test_letters_in_the_shuffled_order_are_turned_back_into_the_askers_letters() -> None:
+    order = [3, 0, 4, 1, 2]  # the answerer's A is the asker's D, its B is the asker's A, and so on
+    assert game.to_original("A", order) == "D" and game.to_original("B", order) == "A"
+    assert game.to_original("A,C", order) == "D,E"
+    assert game.to_original(None, order) is None and game.to_original("B,E", order) == "A,C"
+
+
+def test_with_shuffled_options_the_right_set_is_still_right_and_a_wrong_one_is_wrong(tmp_path: Path) -> None:
+    prompts: list[str] = []
+
+    def respond(body: dict[str, Any], headers: dict[str, str]) -> tuple[int, dict[str, Any]]:
+        user = body["messages"][-1]["content"]
+        if "Your move: write one question" in user:  # the right options are "a" and "c", at A and C
+            return 200, completion({"role": "assistant", "content": _qm()})
+        if "choose ALL the correct options" in user:
+            prompts.append(user)
+            shown = {line[0]: line[3:] for line in user.splitlines() if len(line) > 3 and line[1:3] == ". " and line[0] in "ABCDE"}
+            right = sorted(letter for letter, text in shown.items() if text in ("a", "c"))
+            wrong = sorted(letter for letter, text in shown.items() if text in ("a", "b"))
+            return 200, completion({"role": "assistant", "content": json.dumps({"letters": right if body["model"] == "model-one" else wrong})})
+        return 200, completion({"role": "assistant", "content": '{"verdict": "key_ok", "reason": "fine"}'})
+
+    with serve(respond) as endpoint:
+        ws = _workspace(tmp_path, {"max_turns": 1, "time_limit_seconds": 600, "answer_mode": "many", "shuffle_options": True}, stub=False)
+        (ws / "players").mkdir()
+        (ws / "players/players.json").write_text(json.dumps(_players(endpoint.base_url)), encoding="utf-8")
+        match = Match(ws, _model_env(), stub=False)
+        use = match.play()["usage"]
+    # model-one finds the right options wherever they are shown; model-two picks "a" and "b" and is wrong
+    assert (use["right_answers_seat_1"], use["wrong_answers_seat_2"]) == (1, 1)
+    first = json.loads((ws / "answers/round_01/for_seat_2.json").read_text(encoding="utf-8"))  # seat 1 answers seat 2's question
+    assert first["order"] != [0, 1, 2, 3, 4] and first["letter"] == "A,C"  # stored as the asker's letters
+    assert first["letter_shown"] != first["letter"] or first["order"][0] == 0
+    assert any("A. a" not in text for text in prompts)  # the options were not shown in the asker's order
+
+
 def test_the_usage_of_a_model_call_has_tokens_and_cost_per_seat(tmp_path: Path) -> None:
     seen: list[tuple[str, str, str]] = []
     with serve(_answering_responder(seen)) as endpoint:

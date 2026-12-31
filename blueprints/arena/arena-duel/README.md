@@ -155,6 +155,7 @@ Every arm of one experiment plays under the same file. Names that are not in the
 | `max_turns` | none (`null`) | an optional cap on the rounds (1 to 100); without it the time decides |
 | `time_limit_seconds` | 1200 | model time after which the match ends at the end of the round |
 | `options` | `{"min": 4, "max": 5}` | how many options a question may have (2 to 5) |
+| `shuffle_options` | false | the answerer sees the options in a fixed random order (the same for a given round and asker, so a run can be replayed); its letters are turned back into the asker's letters before they are stored, so the key, the referee and the judge never see the shuffled order. Models that write the true options first make a key such as `A,B,C`, and a shuffle takes that hint away |
 | `answer_mode` | `"one"` | `"one"`: one right option, answered with one letter. `"many"`: a set of right options, and the answer must be exactly that set (see below) |
 | `correct` | `{"min": 1, "max": 4}` | in `many` mode: how many options a question may mark as right |
 | `max_question_chars`, `max_option_chars` | 3000, 600 | longer is a broken question |

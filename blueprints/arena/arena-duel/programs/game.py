@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import copy
 import json
+import random
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +38,7 @@ DEFAULTS: dict[str, Any] = {
     "first_asker_swaps": True,
     "history_questions": 6,  # how many earlier questions a seat sees, so it does not repeat them
     "stop_after_dead_rounds": 3,  # the match ends after this many rounds in a row in which no question arrived
+    "shuffle_options": False,  # the answerer sees the options in a fixed random order (the asker's order tells where the right ones are)
     "answer_mode": "one",  # "one": one right option and one letter; "many": a set of right options, all of them must be chosen
     "correct": {"min": 1, "max": 4},  # in "many" mode: how many options a question may mark as right
     "audit": True,  # a judge checks the keys of the questions that beat the other side
@@ -81,10 +83,31 @@ def load_settings(ws: Path) -> dict[str, Any]:
     c_lo, c_hi = out["correct"]["min"], out["correct"]["max"]
     if not (isinstance(c_lo, int) and isinstance(c_hi, int) and 1 <= c_lo <= c_hi <= lo):
         raise ValueError("correct must satisfy 1 <= min <= max <= the smallest number of options")
-    for name in ("first_asker_swaps", "audit", "infra_error_counts_as_no_answer"):
+    for name in ("first_asker_swaps", "audit", "infra_error_counts_as_no_answer", "shuffle_options"):
         if not isinstance(out[name], bool):
             raise ValueError(f"{name} must be true or false")
     return out
+
+
+def shuffle_order(count: int, round_number: int, asker: int) -> list[int]:
+    """The order in which the answerer sees the options: position i shows the option that the asker
+    wrote at index order[i]. It depends only on the round and the asker, so a run can be replayed, and
+    it is never the asker's own order (a shuffle that leaves it unchanged is drawn again)."""
+    rng = random.Random(f"arena-shuffle:{round_number}:{asker}")
+    order = list(range(count))
+    for _ in range(20):
+        rng.shuffle(order)
+        if count < 2 or order != sorted(order):
+            break
+    return order
+
+
+def to_original(letters: str | None, order: list[int]) -> str | None:
+    """The letters the answerer chose (in the order it saw, "B" or "A,C") as the asker's letters."""
+    if not letters:
+        return letters
+    chosen = sorted(LETTERS[order[LETTERS.index(part)]] for part in letters.split(","))
+    return ",".join(chosen)
 
 
 def other(seat: int) -> int:
