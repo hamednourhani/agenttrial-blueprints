@@ -4,6 +4,7 @@
 #
 #   scripts/check-containers.sh              all four blueprints
 #   scripts/check-containers.sh go java      only these
+#   scripts/check-containers.sh python-dev-judge-gate   a blueprint by its full folder name
 #
 # Run it after any change to a blueprint, and before a release. The pytest suite in tests/ runs
 # the programs on the host; this runs the real images and the real flow.
@@ -13,12 +14,14 @@ cd "$(dirname "$0")/.."
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 languages=("$@")
-[ ${#languages[@]} -gt 0 ] || languages=(python go typescript java)
+[ ${#languages[@]} -gt 0 ] || languages=(python go typescript java python-dev-judge-gate)
 failed=0
 
 for lang in "${languages[@]}"; do
-  suite="examples/${lang}-dev-one-gate"
-  blueprint="blueprints/longitudinal/${lang}-dev-one-gate"
+  name="${lang}-dev-one-gate"
+  [ -d "blueprints/longitudinal/$lang" ] && name="$lang"
+  suite="examples/$name"
+  blueprint="blueprints/longitudinal/$name"
   runs="$work/$lang"
   echo "== $lang"
   if ! agenttrial build --suite "$suite" --blueprint "$blueprint" --runs-root "$runs" \
@@ -42,7 +45,7 @@ for lang in "${languages[@]}"; do
   if grep -q " error " "$work/$lang.err"; then problems+=" a stage ended in error;"; fi
   # the structure numbers: every blueprint that has a parser must have used it
   case "$lang" in
-    python) ast_key=python_ast ;;
+    python|python-dev-judge-gate) ast_key=python_ast ;;
     go) ast_key=go_ast ;;
     java) ast_key=java_ast ;;
     typescript) ast_key=typescript_scan ;;
@@ -79,6 +82,12 @@ PY
       if out="$(run_typed "$bad")"; then problems+=" the type check accepts the $bad program;"
       elif ! grep -q "error TS" <<<"$out"; then problems+=" the $bad failure has no 'error TS' line;"; fi
     done
+  fi
+  # the judge blueprint: the judge ran in every try, took no key, and said it had no model
+  if [ "$lang" = python-dev-judge-gate ]; then
+    grep -q "judge_unavailable" "$report" || problems+=" no judge_unavailable column;"
+    n="$(find "$runs" -path '*/judge/try-*/attempt-*/result/result.json' | wc -l)"
+    [ "$n" -ge 2 ] || problems+=" the judge did not run in every task;"
   fi
   if [ -n "$problems" ]; then
     echo "FAIL:$problems"; failed=1

@@ -1,8 +1,21 @@
 # Changelog
 
-Release versions of the blueprints in this repository. Each blueprint folder has a `VERSION` file with the version it was released at; the file is copied into every experiment with the rest of the blueprint, so a run records which version it ran on (the hash of the blueprint is in the run's `provenance.yaml`). All four blueprints share one version and one tag.
+Release versions of the blueprints in this repository. Each blueprint folder has a `VERSION` file with the version it was released at; the file is copied into every experiment with the rest of the blueprint, so a run records which version it ran on (the hash of the blueprint is in the run's `provenance.yaml`). The four `*-dev-one-gate` blueprints share one version. `python-dev-judge-gate` (new in 0.5.0) is a variant of the Python one and carries the repository's version from 0.5.0; the four others stay at 0.4.0 until they change.
 
 An experiment keeps a frozen copy of its blueprint: a newer version here never changes a run that already exists.
+
+## [0.5.0]
+
+### Added
+
+- **`python-dev-judge-gate`, a new blueprint.** The same flow as `python-dev-one-gate` with one more stage, `judge`, between the build check and the gate. A second model reads the task text, the ids of the scenarios the gate will run (names only, from the suite's `expected` folder) and the code, and records which listed scenarios it thinks fail and what else it finds. It only records: it never gates, and the agent never reads its output, so it can be compared with the gate afterwards. Its numbers are their own report columns (`judge_calls`, `judge_problems`, `judge_unparsed`, `judge_unavailable`, `judge_tokens_in`, `judge_tokens_out`, `judge_reasoning_tokens`, `judge_cost`); the `cost` column stays the agent's alone.
+- `scripts/judge-report.py <runs folder>` joins judge and gate by task and try and counts caught, missed, false alarms and findings off the list. It does not decide which findings are real.
+- `examples/python-dev-judge-gate` (with a free `stub` arm: no judge model is set, so the judge records `available: false`), and `scripts/check-containers.sh` runs it too.
+
+### Notes
+
+- The four existing blueprints are unchanged, byte for byte. A test keeps the judge blueprint equal to `python-dev-one-gate` except for the judge.
+- A real run with a reasoning model needs room for the judge's thinking: the stage default is `MAX_RESPONSE_TOKENS: "32000"`. A reply cut at the limit is recorded as unreadable, never guessed.
 
 ## [0.4.0]
 
