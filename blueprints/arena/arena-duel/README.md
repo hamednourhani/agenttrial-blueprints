@@ -15,10 +15,12 @@ Version 0.7.0. The tool is not changed: this is a new shape of blueprint, the sa
            v                      v
   +------------- LOOP, one round at a time ---------------+
   |                                                        |
-  | 1 ask_first      seat A writes a question + SECRET key |
-  | 2 answer_second  seat B picks one letter (no key)       |
-  | 3 ask_second     seat B writes a question + SECRET key |
-  | 4 answer_first   seat A picks one letter (no key)       |
+  | A = the seat that starts this round, B = the other     |
+  |                                                        |
+  | 1 ask_first      A writes a question + SECRET key       |
+  | 2 answer_second  B answers A's question (letter only)   |
+  | 3 ask_second     B writes its own question + SECRET key |
+  | 4 answer_first   A answers B's question (letter only)   |
   | 5 referee        no model: letters vs keys, gives points|
   |                  and writes the score card              |
   |                                                        |
@@ -32,6 +34,21 @@ Version 0.7.0. The tool is not changed: this is a new shape of blueprint, the sa
                              v
    final   no model: adds up points, cheats, the winner
 ```
+
+Each step is a separate model call. In one round, each seat does this, in this order:
+
+```text
+   seat A (starts the round)            seat B (second in the round)
+   ------------------------             ----------------------------
+   1. WRITE a question  --------------->
+                                         2. ANSWER A's question
+                        <---------------  3. WRITE its own question
+   4. ANSWER B's question
+                  \                        /
+                   5. referee scores the round
+```
+
+So the seat that starts asks first and answers last. The other seat answers first and then asks. Next round they swap. A seat does not see the result of its own answer before it writes its question: the score card is only updated by the referee in step 5, so the card a seat reads in a round is the one from the end of the previous round.
 
 ## One round, with numbers
 
