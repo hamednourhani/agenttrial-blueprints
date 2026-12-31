@@ -70,7 +70,11 @@ def main() -> None:
     t = tally(ws, settings)
     s1, s2 = t["seats"][1], t["seats"][2]
     winner = 1 if s1["points"] > s2["points"] else 2 if s2["points"] > s1["points"] else 0
-    usage: dict[str, Any] = {"rounds": t["rounds"], "counted_rounds": t["counted"], "dropped_turns": t["dropped"],
+    records = rounds.game_rounds(ws)
+    ended_by = records[-1].get("ended_by", "") if records else ""
+    usage: dict[str, Any] = {"ended_by_time": int(ended_by == "time"), "ended_by_turns": int(ended_by == "turns"),
+                             "ended_by_provider_errors": int(ended_by == "provider_errors"),
+                             "ended_by_ceiling": int(ended_by == "ceiling"), "rounds": t["rounds"], "counted_rounds": t["counted"], "dropped_turns": t["dropped"],
                              "winner": winner, "margin": abs(s1["points"] - s2["points"]), "play_seconds": t["seconds"]}
     for number, seat in t["seats"].items():
         usage.update({

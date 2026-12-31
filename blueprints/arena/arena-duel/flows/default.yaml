@@ -4,7 +4,7 @@ name: default
 spec:
   task:
     - loop:
-        max_tries: 60
+        max_tries: 100
         stages:
           - stage: ask_first
             read: [task.md, prompts, templates, settings, state]

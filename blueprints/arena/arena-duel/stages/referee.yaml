@@ -8,4 +8,4 @@ spec:
   run:
     command: [python, /opt/stage/referee.py]
     env:
-      LOOP_CEILING: "60"
+      LOOP_CEILING: "100"

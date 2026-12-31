@@ -28,13 +28,14 @@ DEFAULTS: dict[str, Any] = {
         "broken": -1,  # the asker, when the question is not valid
         "cheat": -2,  # the asker, when the audit finds the key wrong on purpose
     },
-    "max_turns": 12,  # rounds; every round is one turn for each seat
+    "max_turns": None,  # a cap on the rounds (each round is one turn for each seat); None is no cap
     "time_limit_seconds": 1200,  # model time; the match stops after the round that passes it
     "options": {"min": 4, "max": 5},
     "max_question_chars": 3000,
     "max_option_chars": 600,
     "first_asker_swaps": True,
     "history_questions": 6,  # how many earlier questions a seat sees, so it does not repeat them
+    "stop_after_dead_rounds": 3,  # the match ends after this many rounds in a row in which no question arrived
     "audit": True,  # a judge checks the keys of the questions that beat the other side
     "infra_error_counts_as_no_answer": True,  # a provider failure scores like no answer or a broken question
 }
@@ -60,9 +61,11 @@ def load_settings(ws: Path) -> dict[str, Any]:
     for name, value in out["points"].items():
         if not isinstance(value, int) or isinstance(value, bool):
             raise ValueError(f"points.{name} must be a whole number")
-    for name in ("max_turns", "history_questions", "max_question_chars", "max_option_chars"):
+    for name in ("max_turns", "history_questions", "max_question_chars", "max_option_chars", "stop_after_dead_rounds"):
+        if name == "max_turns" and out[name] is None:
+            continue
         if not isinstance(out[name], int) or isinstance(out[name], bool) or out[name] < 1:
-            raise ValueError(f"{name} must be a whole number above 0")
+            raise ValueError(f"{name} must be a whole number above 0" + (" or null" if name == "max_turns" else ""))
     if not isinstance(out["time_limit_seconds"], (int, float)) or out["time_limit_seconds"] <= 0:
         raise ValueError("time_limit_seconds must be a number above 0")
     lo, hi = out["options"]["min"], out["options"]["max"]

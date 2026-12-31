@@ -105,8 +105,8 @@ def test_the_referee_is_the_last_stage_of_the_loop_and_gets_the_seconds_of_the_f
 def test_the_loop_allows_the_tries_the_referee_checks_against() -> None:
     tries = _yaml(BP / "flows/default.yaml")["task"][0]["loop"]["max_tries"]
     run = _yaml(BP / "stages/referee.yaml")["run"]
-    assert run["env"]["LOOP_CEILING"] == str(tries)
-    assert game.DEFAULTS["max_turns"] <= tries
+    assert run["env"]["LOOP_CEILING"] == str(tries) == "100"
+    assert game.DEFAULTS["max_turns"] is None  # the time decides; a cap on the rounds is optional
 
 
 def test_only_the_stages_that_call_a_model_have_the_network_and_a_key() -> None:
@@ -280,7 +280,8 @@ def _write_settings(tmp_path: Path, doc: Any) -> Path:
 def test_the_settings_lie_over_the_defaults_and_a_typo_is_refused(tmp_path: Path) -> None:
     got = game.load_settings(_write_settings(tmp_path, {"max_turns": 5, "points": {"asker_win": 3}}))
     assert got["max_turns"] == 5 and got["points"]["asker_win"] == 3 and got["points"]["right"] == 1
-    for bad in ({"max_turn": 5}, {"points": {"win": 3}}, {"max_turns": 0}, {"max_turns": "5"},
+    assert game.load_settings(_write_settings(tmp_path, {"max_turns": None}))["max_turns"] is None
+    for bad in ({"max_turn": 5}, {"points": {"win": 3}}, {"max_turns": 0}, {"max_turns": "5"}, {"max_turns": True},
                 {"points": {"right": 1.5}}, {"options": {"min": 1, "max": 4}}, {"audit": "yes"}, {"time_limit_seconds": 0}, []):
         with pytest.raises(ValueError):
             game.load_settings(_write_settings(tmp_path, bad))
@@ -314,6 +315,12 @@ def test_the_state_card_tells_a_seat_where_it_stands() -> None:
     assert "their question: you gave no answer (-1 for you)" in behind
     ahead = cards.card(state, 2, _settings())
     assert "Score: you 20, they 10" in ahead and "You are ahead" in ahead
+
+
+def test_without_a_cap_on_the_rounds_the_card_shows_the_turn_and_the_time_only() -> None:
+    state = {"rounds_done": 4, "points": {"1": 1, "2": 1}, "seconds": 90}
+    card = cards.card(state, 1, _settings(max_turns=None, time_limit_seconds=600))
+    assert "Turn 5 | time used 1:30 of 10:00" in card and "of up to" not in card
 
 
 def test_the_first_card_says_the_match_starts() -> None:
@@ -511,8 +518,63 @@ def test_the_match_stops_after_the_round_that_uses_up_the_time(tmp_path: Path) -
     assert state["over"] and state["rounds_done"] == 2 and state["seconds"] == 32.0
 
 
+def test_with_no_cap_on_the_rounds_the_time_ends_the_match_and_the_report_says_so(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path, {"time_limit_seconds": 25})
+    match = Match(ws)
+    for rnd in (1, 2):
+        for stage in ("ask_first", "answer_second", "ask_second", "answer_first"):
+            match.run(stage, rnd)
+        match.results = _referee_env(ws, 4.0)
+        assert match.run("referee", rnd)["status"] == ("fail" if rnd == 1 else "pass")
+    use = match.run("final")["usage"]
+    assert (use["ended_by_time"], use["ended_by_turns"], use["ended_by_ceiling"], use["rounds"]) == (1, 0, 0, 2)
+
+
+def test_a_match_that_reaches_the_ceiling_of_the_loop_ends_calmly_and_says_so(tmp_path: Path) -> None:
+    ws = _workspace(tmp_path, {"time_limit_seconds": 100000})
+    match = Match(ws, {"LOOP_CEILING": "2"})
+    for rnd in (1, 2):
+        for stage in ("ask_first", "answer_second", "ask_second", "answer_first"):
+            match.run(stage, rnd)
+        referee = match.run("referee", rnd)
+        assert referee["status"] == ("fail" if rnd == 1 else "pass")
+    assert referee["details"]["ended_by"] == "ceiling"
+    assert match.run("final")["usage"]["ended_by_ceiling"] == 1
+
+
+def test_a_dead_provider_ends_the_match_after_three_rounds_and_a_one_sided_failure_does_not(tmp_path: Path) -> None:
+    def down(body: dict[str, Any], headers: dict[str, str]) -> tuple[int, dict[str, Any]]:
+        return 401, {"error": "bad key"}
+
+    with serve(down) as endpoint:
+        ws = _workspace(tmp_path, {"time_limit_seconds": 100000}, stub=False)
+        (ws / "players").mkdir()
+        (ws / "players/players.json").write_text(json.dumps(_players(endpoint.base_url)), encoding="utf-8")
+        match = Match(ws, _model_env(), stub=False)
+        final = match.play()
+    assert match.statuses == ["fail", "fail", "pass"]
+    assert final["usage"]["ended_by_provider_errors"] == 1 and final["usage"]["rounds"] == 3
+    assert final["usage"]["provider_errors_seat_1"] == 3 and final["usage"]["provider_errors_seat_2"] == 3
+
+    def one_sided(body: dict[str, Any], headers: dict[str, str]) -> tuple[int, dict[str, Any]]:
+        return (429, {"error": "slow"}) if body["model"] == "model-two" else _answering_responder([])(body, headers)
+
+    with serve(one_sided) as endpoint:
+        ws2 = _workspace(tmp_path / "second", {"max_turns": 5, "time_limit_seconds": 100000}, stub=False)
+        (ws2 / "players").mkdir()
+        (ws2 / "players/players.json").write_text(json.dumps(_players(endpoint.base_url)), encoding="utf-8")
+        match2 = Match(ws2, _model_env(), stub=False)
+        match2.play()
+    assert len(match2.statuses) == 5  # seat 1 kept asking, so no round was dead
+
+
+def test_a_cap_on_the_rounds_still_ends_the_match_and_the_report_says_so(tmp_path: Path) -> None:
+    use = Match(_workspace(tmp_path)).play()["usage"]  # the example settings cap the match at 3 rounds
+    assert (use["ended_by_turns"], use["ended_by_time"], use["ended_by_ceiling"]) == (1, 0, 0)
+
+
 def test_a_match_longer_than_the_loop_allows_is_refused_at_the_start(tmp_path: Path) -> None:
-    ws = _workspace(tmp_path, {"max_turns": 61})
+    ws = _workspace(tmp_path, {"max_turns": 101})
     match = Match(ws)
     for stage in ("ask_first", "answer_second", "ask_second", "answer_first"):
         match.run(stage, 1)

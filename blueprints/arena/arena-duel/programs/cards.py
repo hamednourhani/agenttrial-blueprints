@@ -86,10 +86,11 @@ def card(state: dict[str, Any] | None, seat: int, s: dict[str, Any]) -> str:
     done = int(state.get("rounds_done", 0))
     points = state.get("points") or {"1": 0, "2": 0}
     mine, theirs = int(points.get(str(seat), 0)), int(points.get(str(3 - seat), 0))
+    turn_cap = f" of up to {s['max_turns']}" if s["max_turns"] else ""
     lines = [
         "## State of the match",
         "",
-        f"Turn {done + 1} of up to {s['max_turns']} | time used {clock(state.get('seconds', 0))} of {clock(s['time_limit_seconds'])}",
+        f"Turn {done + 1}{turn_cap} | time used {clock(state.get('seconds', 0))} of {clock(s['time_limit_seconds'])}",
         f"Score: you {mine}, they {theirs}",
     ]
     last = state.get("last")

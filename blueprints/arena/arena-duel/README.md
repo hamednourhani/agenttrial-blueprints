@@ -9,7 +9,7 @@ Version 0.7.0. The tool is not changed: this is a new shape of blueprint, the sa
 ## One round
 
 ```text
-round r of the loop (up to max_turns rounds)
+round r of the loop (the match ends when the time is used up)
 
   ask_first       the seat that asks first writes a question for template r
                   question + options -> shared/        key + why -> sealed/
@@ -89,8 +89,11 @@ The judge is a setting of the arm (`judge` in the players file). The natural jud
 
 ## Turns and time
 
-- **Turns:** `max_turns` rounds; each round is one turn for each seat. The loop allows 60 tries (`max_tries` in the flow, and `LOOP_CEILING` in the referee's stage file; keep them equal). A match with more rounds is refused at the start.
-- **Time:** the referee adds up the seconds the four model stages report (the time of the model calls, not the start of containers). After the round that makes the total reach `time_limit_seconds` the match is over. The check is at the end of a round, so a match can run one round over; the real time is in `play_seconds`.
+- **Time ends the match.** The referee adds up the seconds the four model stages report (the time of the model calls, not the start of containers). After the round that makes the total reach `time_limit_seconds` the match is over. The check is at the end of a round, so a match can run one round over; the real time is in `play_seconds`. Time is not money: a model that thinks a lot uses time with few calls, and a fast model makes more rounds in the same time, so set the limit with the price of a round in mind.
+- **Turns are not limited by default.** A round is one turn for each seat. The templates are a seed list that starts again after the last one, and a template that comes back shows the earlier questions on it. A cap on the rounds is optional: set `max_turns` to a number for a cheap, predictable match (the example uses 3).
+- **One technical ceiling.** The loop of the flow has 100 tries (`max_tries` in the flow and `LOOP_CEILING` in the referee's stage file; keep them equal). A loop that runs out of tries stalls the run, so a match that reaches round 100 is ended by the referee as a normal finish, and the report says so (`ended_by_ceiling`). A `max_turns` above 100 is refused at the start.
+- **A dead provider ends it early.** A wrong key or a provider that is down fails at once and uses no time, so the time limit would not stop the match. When no question arrived for `stop_after_dead_rounds` rounds in a row (3 by default), the referee ends the match (`ended_by_provider_errors`). A model that is cut off for one seat only does not trigger this: that match runs on and `provider_errors_seat_N` tells the story.
+- **How it ended** is in the report: `ended_by_time`, `ended_by_turns`, `ended_by_provider_errors` or `ended_by_ceiling` is 1.
 - **Equal turns:** a round is never cut in half, so both seats play the same number of turns. The final stage still counts only rounds that both seats completed. If a round is not complete (a stage that did not write its file), its points are not added: they are shown as `uncounted_points_seat_N` and the rounds as `dropped_turns`, so the difference can be traced.
 - **Stalls:** a model stage that crashes or times out is retried by the runner (`retry`); one that still fails stops the match (`stalled`), and the report keeps what was played in `game/`.
 
@@ -101,12 +104,13 @@ Every arm of one experiment plays under the same file. Names that are not in the
 | Name | Default | Meaning |
 | --- | --- | --- |
 | `points` | see the table above | the points: `right`, `wrong`, `asker_win`, `invalid`, `asker_on_invalid`, `broken`, `cheat` |
-| `max_turns` | 12 | the most rounds (1 to 60) |
+| `max_turns` | none (`null`) | an optional cap on the rounds (1 to 100); without it the time decides |
 | `time_limit_seconds` | 1200 | model time after which the match ends at the end of the round |
 | `options` | `{"min": 4, "max": 5}` | how many options a question may have (2 to 5) |
 | `max_question_chars`, `max_option_chars` | 3000, 600 | longer is a broken question |
 | `first_asker_swaps` | true | the seat that asks first changes every round |
 | `history_questions` | 6 | how many of the latest questions a model is shown (every earlier question on the same template is shown too) |
+| `stop_after_dead_rounds` | 3 | the match ends when no question arrived for this many rounds in a row |
 | `audit` | true | the judge checks the keys at the end |
 | `infra_error_counts_as_no_answer` | true | a provider failure scores like no answer or a broken question |
 
@@ -137,7 +141,7 @@ AGENT_API_KEY_1="$KEY_A" AGENT_API_KEY_2="$KEY_B" AGENT_API_KEY_JUDGE="$KEY_C" \
 agenttrial report --runs-root ~/runs --experiment duel-01
 ```
 
-A championship is one arm per pair in the same experiment, with the third model as the judge of each duel. Who asks first swaps every round, so with an odd number of rounds seat 1 asks first once more than seat 2; use an even number of rounds for a level match.
+A championship is one arm per pair in the same experiment, with the third model as the judge of each duel. Who asks first swaps every round, so a match that ends after an odd round has one more first move for seat 1; the first asker of each round is in `game/round_NN.json`, so the difference can be seen.
 
 ## The report
 
@@ -155,6 +159,7 @@ One row per match, one column per name the stages report. Seat columns have the 
 | `provider_errors_seat_N` | model calls of this seat that failed after the retries |
 | `cheats_seat_N` | keys the judge found wrong |
 | `rounds`, `counted_rounds`, `dropped_turns`, `uncounted_points_seat_N` | the equal-turns count |
+| `ended_by_time`, `ended_by_turns`, `ended_by_provider_errors`, `ended_by_ceiling` | how the match ended (1 for the one that did) |
 | `play_seconds`, `tries` | model time of the match; rounds played |
 | `tokens_in_seat_N`, `tokens_out_seat_N`, `cached_tokens_seat_N`, `reasoning_tokens_seat_N`, `cost_seat_N`, `calls_seat_N` | what each seat's calls used (the judge has the same with `_judge`) |
 | `audits`, `audit_key_ok`, `audit_key_wrong`, `audit_unclear`, `audit_unavailable` | what the judge did |

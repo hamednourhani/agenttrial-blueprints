@@ -6,9 +6,12 @@ and what the players may know (`state/state.json`: score, time used, how the rou
 
 The stage reports `fail` while the match goes on, and `pass` when it is over: the runner repeats the
 loop on a `fail` and leaves it on a `pass`, so this is how the match is stopped. The match is over
-after the last turn (`max_turns`), or after the round that uses up the time (`time_limit_seconds` of
-model time, the sum of the seconds the four model stages report). A round is never cut in half, so
-both seats always play the same number of turns here.
+after the round that uses up the time (`time_limit_seconds` of model time, the sum of the seconds
+the four model stages report), after the last turn when the settings cap the rounds (`max_turns`),
+or when no question arrived for `stop_after_dead_rounds` rounds in a row (a wrong key or a provider
+that is down fails at once and would use no time), or, as a last resort, when the loop of the flow has no tries left (`LOOP_CEILING`): an unfinished
+loop would stall the run, so the referee ends the match calmly and records `ended_by`. A round is
+never cut in half, so both seats always play the same number of turns here.
 """
 
 from __future__ import annotations
@@ -67,8 +70,8 @@ def main() -> None:
     try:
         settings = game.load_settings(ws)
         rnd = current_round()
-        ceiling = int(os.environ.get("LOOP_CEILING", "60"))
-        if settings["max_turns"] > ceiling:
+        ceiling = int(os.environ.get("LOOP_CEILING", "100"))
+        if settings["max_turns"] is not None and settings["max_turns"] > ceiling:
             raise ValueError(f"max_turns is {settings['max_turns']} but the flow loop allows {ceiling} tries")
     except (ValueError, KeyError) as exc:
         write_result("error", f"cannot start: {str(exc)[:300]}")
@@ -85,11 +88,19 @@ def main() -> None:
     before = [r for r in rounds.game_rounds(ws) if r["round"] < rnd]
     totals = {s: sum(r["points"][s] for r in before) + points[s] for s in ("1", "2")}
     total_seconds = round(sum(r["seconds"] for r in before) + seconds, 2)
-    over = rnd >= settings["max_turns"] or total_seconds >= settings["time_limit_seconds"]
+    cap = settings["max_turns"]
+    recent = ([[q["q_status"] for q in r["questions"]] for r in before] + [[q["q_status"] for q in questions]])
+    dead = len(recent) >= settings["stop_after_dead_rounds"] and all(
+        all(status == "infra" for status in statuses) for statuses in recent[-settings["stop_after_dead_rounds"]:])
+    ended_by = ("turns" if cap is not None and rnd >= cap else
+                "time" if total_seconds >= settings["time_limit_seconds"] else
+                "provider_errors" if dead else
+                "ceiling" if rnd >= ceiling else "")
+    over = bool(ended_by)
     template = (read_json(rounds.shared_file(ws, rnd, first)) or {}).get("template", "")
     record = {"round": rnd, "template": template, "first": first,
               "seconds": seconds, "total_seconds": total_seconds, "questions": questions, "points": points,
-              "totals": totals, "played": played, "over": over}
+              "totals": totals, "played": played, "over": over, "ended_by": ended_by}
     write_json(rounds.game_file(ws, rnd), record)
     write_json(ws / "state" / "state.json", {
         "rounds_done": rnd, "points": totals, "seconds": total_seconds, "over": over,
@@ -99,7 +110,7 @@ def main() -> None:
     verdict = "the match is over" if over else "the match goes on"
     write_result("pass" if over else "fail",
                  f"{round_name(rnd)}: seat 1 has {totals['1']}, seat 2 has {totals['2']}; {verdict}",
-                 {"round": rnd, "labels": [q["label"] for q in questions], "over": over})
+                 {"round": rnd, "labels": [q["label"] for q in questions], "over": over, "ended_by": ended_by})
 
 
 if __name__ == "__main__":
