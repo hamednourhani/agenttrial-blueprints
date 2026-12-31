@@ -71,3 +71,19 @@ def game_rounds(ws: Path) -> list[dict[str, Any]]:
     folder = ws / "game"
     docs = [read_json(p) for p in sorted(folder.glob("round_*.json"))] if folder.is_dir() else []
     return [d for d in docs if isinstance(d, dict)]
+
+
+_DELIVERED = ("right", "wrong", "invalid_not_an_option", "invalid_no_answer", "infra_error_answer")
+
+
+def question_record(records: list[dict[str, Any]]) -> dict[str, dict[str, int]]:
+    """Per asker: how many of its questions arrived, and how many the other seat got right or wrong."""
+    out = {"1": {"asked": 0, "right": 0, "wrong": 0}, "2": {"asked": 0, "right": 0, "wrong": 0}}
+    for rec in records:
+        for q in rec["questions"]:
+            row = out[str(q["asker"])]
+            if q["label"] in _DELIVERED:
+                row["asked"] += 1
+            if q["label"] in ("right", "wrong"):
+                row[q["label"]] += 1
+    return out

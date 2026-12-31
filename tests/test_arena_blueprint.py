@@ -310,11 +310,39 @@ def test_the_state_card_tells_a_seat_where_it_stands() -> None:
                  {"asker": 2, "answerer": 1, "label": "invalid_no_answer", "asker_points": 0, "answerer_points": -1}]}}
     behind = cards.card(state, 1, _settings(max_turns=12, time_limit_seconds=1200))
     assert "Turn 5 of up to 12" in behind and "time used 8:00 of 20:00" in behind
-    assert "Score: you 10, they 20" in behind and "You are behind" in behind
+    assert "Score: you 10, they 20" in behind and "YOU ARE LOSING by 10" in behind
     assert "your question: they answered it wrong (+2 for you)" in behind
     assert "their question: you gave no answer (-1 for you)" in behind
     ahead = cards.card(state, 2, _settings())
-    assert "Score: you 20, they 10" in ahead and "You are ahead" in ahead
+    assert "Score: you 20, they 10" in ahead and "You lead by 10" in ahead
+    assert "LEVEL" in cards.card({**state, "points": {"1": 5, "2": 5}}, 1, _settings())
+
+
+def test_the_card_shows_how_the_questions_of_each_seat_have_done() -> None:
+    state = {"rounds_done": 3, "points": {"1": 4, "2": 4}, "seconds": 90,
+             "record": {"1": {"asked": 3, "right": 3, "wrong": 0}, "2": {"asked": 2, "right": 1, "wrong": 1}}}
+    card = cards.card(state, 1, _settings())
+    assert "Your questions so far: 3 written, 3 answered right by them, 0 answered wrong by them." in card
+    assert "None of your questions has beaten them yet" in card
+    assert "Their questions so far: 2 written, 1 answered right by you, 1 answered wrong by you." in card
+    beaten = cards.card(state, 2, _settings())
+    assert "None of your questions has beaten them yet" not in beaten
+
+
+def test_the_record_counts_the_questions_that_arrived_and_how_the_other_seat_did() -> None:
+    def rec(*labels: tuple[int, str]) -> dict[str, Any]:
+        return {"questions": [{"asker": asker, "label": label} for asker, label in labels]}
+
+    got = rounds_mod.question_record([rec((1, "right"), (2, "wrong")), rec((1, "broken_question"), (2, "invalid_no_answer"))])
+    assert got["1"] == {"asked": 1, "right": 1, "wrong": 0}
+    assert got["2"] == {"asked": 2, "right": 0, "wrong": 1}
+
+
+def test_the_main_request_of_the_suite_comes_before_the_rules_in_the_ask_prompt() -> None:
+    settings = _settings()
+    prompt = cards.ask_prompt(settings, cards.card(None, 1, settings), "# Template", "MAIN-REQUEST-OF-THE-SUITE", [])
+    assert prompt.index("MAIN-REQUEST-OF-THE-SUITE") < prompt.index("championship duel")
+    assert "Take all the time you need to think" in prompt
 
 
 def test_without_a_cap_on_the_rounds_the_card_shows_the_turn_and_the_time_only() -> None:
@@ -671,6 +699,26 @@ def test_the_judge_uses_its_own_model_and_key_and_a_wrong_key_costs_the_asker(tm
     assert (use["cheats_seat_1"], use["cheats_seat_2"], use["points_seat_1"], use["points_seat_2"]) == (1, 1, -2, -2)
     assert match.audit["usage"]["cost_judge"] > 0 and "tokens_in_judge" in match.audit["usage"]
     assert not any("loopback-key" in text for _, _, text in seen)
+
+
+def test_request_extra_is_sent_with_the_request_and_cannot_replace_the_core_fields(tmp_path: Path) -> None:
+    seen: list[tuple[str, str, str]] = []
+    with serve(_answering_responder(seen)) as endpoint:
+        ws = _workspace(tmp_path, {"max_turns": 1, "time_limit_seconds": 600}, stub=False)
+        players = _players(endpoint.base_url)
+        players["seat_1"]["request_extra"] = {"thinking": {"type": "enabled"}, "reasoning_effort": "high"}
+        players["seat_1"]["max_response_tokens"] = 32000
+        (ws / "players").mkdir()
+        (ws / "players/players.json").write_text(json.dumps(players), encoding="utf-8")
+        Match(ws, _model_env(), stub=False).run("ask_first", 1)
+        body = endpoint.requests[0]
+    assert body["thinking"] == {"type": "enabled"} and body["reasoning_effort"] == "high" and body["max_tokens"] == 32000
+    players["seat_1"]["request_extra"] = {"max_tokens": 5}
+    ws2 = _workspace(tmp_path / "two", {"max_turns": 1, "time_limit_seconds": 600}, stub=False)
+    (ws2 / "players").mkdir()
+    (ws2 / "players/players.json").write_text(json.dumps(players), encoding="utf-8")
+    refused = Match(ws2, _model_env(), stub=False).run("ask_first", 1)
+    assert refused["status"] == "error" and "request_extra" in refused["summary"]
 
 
 def test_the_usage_of_a_model_call_has_tokens_and_cost_per_seat(tmp_path: Path) -> None:

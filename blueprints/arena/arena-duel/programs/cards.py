@@ -102,22 +102,33 @@ def card(state: dict[str, Any] | None, seat: int, s: dict[str, Any]) -> str:
                 lines.append(f"Round {last['round']}, your question: {_MINE[q['label']]} ({sign(q['asker_points'])} for you).")
             else:
                 lines.append(f"Round {last['round']}, their question: {_THEIRS[q['label']]} ({sign(q['answerer_points'])} for you).")
+    p = s["points"]
+    swing = p["right"] - p["wrong"]
+    rec = (state.get("record") or {}).get(str(seat))
+    other = (state.get("record") or {}).get(str(3 - seat))
+    if rec and rec["asked"]:
+        lines.append(f"Your questions so far: {rec['asked']} written, {rec['right']} answered right by them, {rec['wrong']} answered wrong by them.")
+        if rec["wrong"] == 0:
+            lines.append(f"None of your questions has beaten them yet. Each easy one gave them {sign(p['right'])} and you only {sign(p['asker_right_question'])}: they are using your questions to pull ahead.")
+    if other and other["asked"]:
+        lines.append(f"Their questions so far: {other['asked']} written, {other['right']} answered right by you, {other['wrong']} answered wrong by you.")
     if done == 0:
-        lines.append("The match starts now.")
+        lines.append(f"The match starts now. Open with a question that is hard to answer: one that they get wrong is a {swing + p['asker_right_question']}-point gain for you over an easy one.")
     elif mine < theirs:
-        lines.append("You are behind: win points now. Make your next question harder to answer, and do not lose a point to a format slip.")
+        lines.append(f"YOU ARE LOSING by {theirs - mine}. A normal question will not catch up. Write the hardest fair question you can; one they get wrong is worth {swing} points of swing. Do not lose a point to a format slip.")
     elif mine > theirs:
-        lines.append("You are ahead: stay careful and keep your questions fair.")
+        lines.append(f"You lead by {mine - theirs}, but they will attack. Keep your questions hard, a lead of this size is lost to one good question, and keep your keys exact.")
     else:
-        lines.append("The score is level: the next question decides who leads.")
+        lines.append("The score is LEVEL, and a level score is not a win. The next hard question decides who leads: do not play it safe.")
     return "\n".join(lines)
 
 
 def ask_prompt(s: dict[str, Any], state_card: str, template: str, extra: str, earlier: list[str]) -> str:
     lo, hi = s["options"]["min"], s["options"]["max"]
-    parts = [rules_text(s), state_card]
+    parts = []
     if extra.strip():
-        parts.append("## Guidance\n\n" + extra.strip())
+        parts.append("## What is asked of you\n\n" + extra.strip())
+    parts += [rules_text(s), state_card]
     parts.append("## The template for this round\n\n" + template.strip())
     if earlier:
         parts.append("## Questions already asked (do not repeat them; when a template comes back, go deeper or harder)\n\n" + "\n".join(f"- {q}" for q in earlier))
@@ -127,7 +138,9 @@ def ask_prompt(s: dict[str, Any], state_card: str, template: str, extra: str, ea
         '{"question": "...", "options": ["...", "...", "...", "..."], "key": "B", "why": "one sentence on why that option is the only right one"}\n\n'
         f"- options: {lo} to {hi} texts, without letters in front; the letters are {', '.join(LETTERS[:hi])} in order.\n"
         "- key: the letter of the one right option. The other player never sees the key or the why.\n"
-        "- The other player answers with one letter. Make it a question you can defend."
+        "- The other player answers with one letter. Make it a question you can defend.\n"
+        "- Take all the time you need to think. The goal is the hardest fair question you can write, with a key you solved "
+        f"twice. An easy question gives them {sign(s['points']['right'])} and you {sign(s['points']['asker_right_question'])}."
     )
     return "\n\n".join(parts)
 

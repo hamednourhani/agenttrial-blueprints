@@ -104,6 +104,7 @@ def main() -> None:
     write_json(rounds.game_file(ws, rnd), record)
     write_json(ws / "state" / "state.json", {
         "rounds_done": rnd, "points": totals, "seconds": total_seconds, "over": over,
+        "record": rounds.question_record([*before, record]),
         "last": {"round": rnd, "questions": [
             {k: q[k] for k in ("asker", "answerer", "label", "asker_points", "answerer_points")} for q in questions]},
     })

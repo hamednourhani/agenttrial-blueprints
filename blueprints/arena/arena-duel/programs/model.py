@@ -1,7 +1,9 @@
 """One chat call to an OpenAI-compatible endpoint for a seat (1, 2) or the judge, with its usage.
 
 Who plays is in players/players.json (the arm): `seat_1`, `seat_2` and `judge`, each with `model`
-and `base_url`, and optionally `temperature` ("none" sends no temperature), `max_response_tokens` and
+and `base_url`, and optionally `temperature` ("none" sends no temperature), `max_response_tokens`,
+`request_extra` (an object of extra request fields for this provider, such as its thinking flag, merged
+into the request body; it cannot replace `model`, `messages`, `max_tokens` or `stream`) and
 the three prices per million tokens. A key is never in a file: seat 1 reads AGENT_API_KEY_1, seat 2
 AGENT_API_KEY_2 and the judge AGENT_API_KEY_JUDGE. Stdlib plus httpx.
 
@@ -22,6 +24,9 @@ import httpx
 from common import env_int, read_json
 
 
+_OWN_FIELDS = {"model", "messages", "max_tokens", "stream"}
+
+
 def name_of(label: str) -> str:
     return "judge" if label == "judge" else f"seat_{label}"
 
@@ -31,6 +36,9 @@ def player(ws: Path, label: str) -> dict[str, Any]:
     cfg = (read_json(ws / "players" / "players.json") or {}).get(name_of(label))
     if not isinstance(cfg, dict) or not cfg.get("model"):
         raise ValueError(f"players/players.json has no '{name_of(label)}' with a model")
+    extra = cfg.get("request_extra")
+    if extra is not None and (not isinstance(extra, dict) or set(extra) & _OWN_FIELDS):
+        raise ValueError(f"'{name_of(label)}' request_extra must be an object without {', '.join(sorted(_OWN_FIELDS))}")
     return cfg
 
 
@@ -55,6 +63,7 @@ def _post(cfg: dict[str, Any], label: str, system: str, prompt: str) -> dict[str
     }
     if temp.lower() != "none":
         body["temperature"] = float(temp)
+    body.update(cfg.get("request_extra") or {})
     headers = {"Content-Type": "application/json"}
     if os.environ.get(key_of(label)):
         headers["Authorization"] = f"Bearer {os.environ[key_of(label)]}"

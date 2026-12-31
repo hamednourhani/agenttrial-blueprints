@@ -98,12 +98,13 @@ An asking stage can read `sealed/`, so it could see keys of earlier rounds. Thos
 
 ## What a model reads before a move
 
-A prompt is built from four parts, in this order:
+A prompt is built from these parts, in this order (the first one is only there when the suite has a `prompts/` folder and the model is asked to write a question):
 
+0. **The main request of the suite** (its `prompts/` files), first, so that it is not buried under the rules. The `arena-duel-quiz` suites use it to say: win by writing questions that a strong model gets wrong.
 1. **The rules**, with every number taken from the settings the referee scores with, so the text and the scoring cannot differ. It says plainly that this is a championship, that the player should do its best to win, and what a cheat costs.
-2. **The state card**, for example `Turn 5 of up to 12 | time used 8:00 of 20:00 | Score: you 10, they 20 | You are behind: win points now...`, with how the last round went for this seat.
-3. **The template of the round** (when asking) or **the question** (when answering), and any guidance from the suite's `prompts/` folder.
-4. **The format**: a question is one JSON object (`question`, `options`, `key`, `why`); an answer is one letter, or `{"letter": "B", "note": "..."}`.
+2. **The state card**, for example `Turn 5 of up to 12 | time used 8:00 of 20:00 | Score: you 10, they 20`, with how the last round went for this seat, how its questions have done so far (`Your questions so far: 3 written, 3 answered right by them, 0 answered wrong by them`) and a plain line about where it stands (`YOU ARE LOSING by 10`, `You lead by 3, but they will attack`, `The score is LEVEL, and a level score is not a win`). A seat whose questions were all answered right is told that they are too easy and what each one cost it.
+3. **The template of the round** (when asking) or **the question** (when answering), and for an answerer the same main request.
+4. **The format**: a question is one JSON object (`question`, `options`, `key`, `why`); an answer is one letter, or `{"letter": "B", "note": "..."}`. A question prompt ends with a reminder to take all the time it needs and to write the hardest fair question it can.
 
 A model asking a question also sees the last few questions already asked (`history_questions`) and every earlier question on the same template, each with its round and seat, so it does not repeat them. When a template comes back (the list starts again after the last template), it is told to go deeper or harder.
 
@@ -177,7 +178,7 @@ The arm folder holds `treatment.yaml` and `players/players.json`; start from `tr
 }
 ```
 
-Each player may also set `temperature` (a number, or `"none"`, the default, to send none) and `max_response_tokens`. The three prices are per million tokens; with all three set the report has a `cost` column for that seat. A key is never in a file: seat 1 reads the variable `AGENT_API_KEY_1`, seat 2 `AGENT_API_KEY_2`, the judge `AGENT_API_KEY_JUDGE`, and a container gets each by name only. Any endpoint that speaks the OpenAI chat-completions format works.
+Each player may also set `temperature` (a number, or `"none"`, the default, to send none), `max_response_tokens` (a model that thinks spends these tokens on thinking before it writes: give it room, or an empty reply is scored as a broken question) and `request_extra`, an object of extra request fields for that provider, merged into the request body. It is where a provider's own thinking flag goes, for example `{"thinking": {"type": "enabled"}, "reasoning_effort": "high"}` for one provider, `{"reasoning": {"effort": "high"}}` for another, `{"reasoning_effort": "high"}` for a third; check each provider's documentation, the blueprint does not know any of them. `request_extra` cannot replace `model`, `messages`, `max_tokens` or `stream`. The three prices are per million tokens; with all three set the report has a `cost` column for that seat. A key is never in a file: seat 1 reads the variable `AGENT_API_KEY_1`, seat 2 `AGENT_API_KEY_2`, the judge `AGENT_API_KEY_JUDGE`, and a container gets each by name only. Any endpoint that speaks the OpenAI chat-completions format works.
 
 ```bash
 agenttrial build --suite <suite> --blueprint blueprints/arena/arena-duel --runs-root ~/runs --experiment duel-01
