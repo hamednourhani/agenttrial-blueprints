@@ -3,6 +3,7 @@
 [![Last commit](https://img.shields.io/github/last-commit/hamednourhani/agenttrial-blueprints)](https://github.com/hamednourhani/agenttrial-blueprints/commits/main)
 [![agenttrial 1.0.x](https://img.shields.io/badge/agenttrial-1.0.x-blue)](https://github.com/hamednourhani/agenttrial)
 [![Coding blueprints](https://img.shields.io/github/directory-file-count/hamednourhani/agenttrial-blueprints/blueprints/longitudinal?type=dir&label=coding%20blueprints)](https://github.com/hamednourhani/agenttrial-blueprints/tree/main/blueprints/longitudinal)
+[![Bench blueprints](https://img.shields.io/github/directory-file-count/hamednourhani/agenttrial-blueprints/blueprints/bench?type=dir&label=bench%20blueprints)](https://github.com/hamednourhani/agenttrial-blueprints/tree/main/blueprints/bench)
 [![Docker needed](https://img.shields.io/badge/Docker-needed-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/get-docker/)
 [![Docs](https://img.shields.io/badge/docs-read-blue)](https://github.com/hamednourhani/agenttrial/blob/main/docs/README.md)
 
@@ -78,6 +79,24 @@ agenttrial report \
 
 `build` checks the suite against the blueprint, builds the images of every stage (the first time takes a few minutes) and freezes both. It is done once per experiment. The `stub` arm of an example suite is free: a fake agent replays fixed answers, with no model and no key. If it ends with `done`, your machine, the images and the hidden checks all work.
 
+## Try any blueprint for free
+
+Every blueprint has an example suite in `examples/` with a free `stub` arm: no model, no key, no cost. It only proves that the blueprint builds and runs. The commands are the same for all of them; replace `<family>` and `<name>`:
+
+```bash
+agenttrial build --suite examples/<name> --blueprint blueprints/<family>/<name> \
+  --runs-root ~/runs --experiment try-01
+agenttrial run --runs-root ~/runs --experiment try-01 --arm stub --yes
+```
+
+| `<family>` | `<name>` | What the stub run shows |
+| --- | --- | --- |
+| `longitudinal` | `python-dev-one-gate`, `go-dev-one-gate`, `typescript-dev-one-gate`, `java-dev-one-gate` | tasks built one after another, the gate passing, the report columns |
+| `longitudinal` | `python-dev-judge-gate` | the same, plus the judge stage (it records `available: false` without a model) |
+| `bench` | `bench-answer-score` | three cases scored as caught, false alarm and correct |
+
+`scripts/check-containers.sh` does this for all of them in real containers and checks the reports; `scripts/check-containers.sh bench-answer-score` does it for one.
+
 ### With a model
 
 An **arm** is a folder saying what differs in one setup. Each blueprint has a template for a model arm:
@@ -134,4 +153,4 @@ They run the stage programs the way an image runs them (no Docker) and check tha
 
 - **The tool:** [`agenttrial`](https://github.com/hamednourhani/agenttrial) (docs, install, how-to guides)
 - **Real suites:** [`agenttrial-suites`](https://github.com/hamednourhani/agenttrial-suites)
-- **Published runs and reports:** [`agenttrial-runs`](https://github.com/hamednourhani/agenttrial-runs)
+- **Published runs and reports:** [`agenttrial-runs`](https://github.com/hamednourhani/agenttrial-runs) (for example [`exp11-judge-gate-py`](https://github.com/hamednourhani/agenttrial-runs/tree/main/experiments/exp11-judge-gate-py) for the judge blueprint and [`exp08-bench-puzzle-mix`](https://github.com/hamednourhani/agenttrial-runs/tree/main/experiments/exp08-bench-puzzle-mix) for the bench blueprint)
