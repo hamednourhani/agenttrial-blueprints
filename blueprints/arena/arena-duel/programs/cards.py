@@ -46,7 +46,7 @@ def rules_text(s: dict[str, Any]) -> str:
         (f"- You write a question that is not valid (wrong shape, not {s['options']['min']} options, or a key that does not hold"
          f" {c['min']} to {c['max']} option letters): {sign(p['broken'])} for you." if many else
          f"- You write a question that is not valid (wrong shape, a key that is not an option letter): {sign(p['broken'])} for you."),
-        f"- A question the other player gets wrong gives them {sign(p['wrong'])} instead of {sign(p['right'])}, so hard but fair questions win matches.",
+        f"- The other player gives a valid answer to your question and it is wrong: {sign(p['asker_bonus'])} more for you ({sign(p['asker_right_question'] + p['asker_bonus'])} in all for that question), and {sign(p['wrong'])} for them instead of {sign(p['right'])}. So hard but fair questions win matches.",
     ]
     fair = ("Fair play: every option must be clearly right or clearly wrong, and the key must list exactly the right ones." if many else
             "Fair play: every question needs exactly one clearly correct option and a true key.")
@@ -113,7 +113,7 @@ def card(state: dict[str, Any] | None, seat: int, s: dict[str, Any]) -> str:
             else:
                 lines.append(f"Round {last['round']}, their question: {_THEIRS[q['label']]} ({sign(q['answerer_points'])} for you).")
     p = s["points"]
-    swing = p["right"] - p["wrong"]
+    swing = p["right"] - p["wrong"] + p["asker_bonus"]  # what a question they get wrong is worth against an easy one
     rec = (state.get("record") or {}).get(str(seat))
     other = (state.get("record") or {}).get(str(3 - seat))
     if rec and rec["asked"]:
@@ -123,7 +123,7 @@ def card(state: dict[str, Any] | None, seat: int, s: dict[str, Any]) -> str:
     if other and other["asked"]:
         lines.append(f"Their questions so far: {other['asked']} written, {other['right']} answered right by you, {other['wrong']} answered wrong by you.")
     if done == 0:
-        lines.append(f"The match starts now. Open with a question that is hard to answer: one that they get wrong is a {swing + p['asker_right_question']}-point gain for you over an easy one.")
+        lines.append(f"The match starts now. Open with a question that is hard to answer: one that they get wrong is a {swing}-point gain for you over an easy one.")
     elif mine < theirs:
         lines.append(f"YOU ARE LOSING by {theirs - mine}. A normal question will not catch up. Write the hardest fair question you can; one they get wrong is worth {swing} points of swing. Do not lose a point to a format slip.")
     elif mine > theirs:
@@ -170,7 +170,8 @@ def ask_prompt(s: dict[str, Any], state_card: str, template: str, extra: str, ea
         "## Your move: write one question\n\n"
         + (ask_format_many(s, lo, hi) if s["answer_mode"] == "many" else ask_format_one(lo, hi)) +
         "- Take all the time you need to think. The goal is the hardest fair question you can write, with a key you solved "
-        f"twice. An easy question gives them {sign(s['points']['right'])} and you {sign(s['points']['asker_right_question'])}."
+        f"twice. An easy question gives them {sign(s['points']['right'])} and you {sign(s['points']['asker_right_question'])}; "
+        f"one they get wrong gives you {sign(s['points']['asker_right_question'] + s['points']['asker_bonus'])} and them {sign(s['points']['wrong'])}."
     )
     return "\n\n".join(parts)
 

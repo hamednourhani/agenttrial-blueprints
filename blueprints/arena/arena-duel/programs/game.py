@@ -24,6 +24,7 @@ DEFAULTS: dict[str, Any] = {
         "wrong": -1,  # the answerer chose a wrong letter
         "invalid": -1,  # the answerer did not choose exactly one option, or did not answer
         "asker_right_question": 1,  # the asker, for a question that is valid and has a true key
+        "asker_bonus": 1,  # the asker, on top, when the answerer gave a valid answer that is wrong
         "asker_on_invalid": 0,  # the asker, when the answerer gave no valid answer (the key stays unchecked)
         "broken": -1,  # the asker, when the question is not valid
         "cheat": -2,  # the asker, when the audit finds the key wrong (instead of the right-question points)
@@ -238,8 +239,8 @@ def score_question(q_status: str, a_status: str, points: dict[str, int], infra_c
         return (points["broken"] if infra_counts else 0), 0, "infra_error_question"
     if a_status == "right":  # the answerer agrees with the key, so the question is right
         return points["asker_right_question"], points["right"], "right"
-    if a_status == "wrong":  # paid as a right question for now; the audit may take it back (a wrong key)
-        return points["asker_right_question"], points["wrong"], "wrong"
+    if a_status == "wrong":  # a right question and the bonus for now; the audit may take both back (a wrong key)
+        return points["asker_right_question"] + points["asker_bonus"], points["wrong"], "wrong"
     if a_status == "not_an_option":
         return points["asker_on_invalid"], points["invalid"], "invalid_not_an_option"
     if a_status == "no_answer":

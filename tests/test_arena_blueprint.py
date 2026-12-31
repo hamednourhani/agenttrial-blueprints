@@ -234,7 +234,7 @@ POINTS = game.DEFAULTS["points"]
     ("q_status", "a_status", "asker", "answerer", "label"),
     [
         ("valid", "right", 1, 2, "right"),
-        ("valid", "wrong", 1, -1, "wrong"),
+        ("valid", "wrong", 2, -1, "wrong"),  # +1 for the right question and +1 bonus for beating the answerer
         ("valid", "not_an_option", 0, -1, "invalid_not_an_option"),
         ("valid", "no_answer", 0, -1, "invalid_no_answer"),
         ("valid", "infra", 0, -1, "infra_error_answer"),
@@ -254,8 +254,10 @@ def test_a_provider_error_can_score_nothing_when_the_settings_say_so() -> None:
 
 
 def test_the_points_follow_the_settings() -> None:
-    points = {**POINTS, "asker_right_question": 5, "right": 3, "invalid": -4}
-    assert game.score_question("valid", "wrong", points, True)[0] == 5
+    points = {**POINTS, "asker_right_question": 5, "asker_bonus": 3, "right": 3, "invalid": -4}
+    assert game.score_question("valid", "wrong", points, True)[0] == 8  # the question and the bonus
+    assert game.score_question("valid", "right", points, True)[0] == 5  # no bonus when the other answers right
+    assert game.score_question("valid", "not_an_option", points, True)[0] == 0  # none for a format slip
     assert game.score_question("valid", "right", points, True)[1] == 3
     assert game.score_question("valid", "no_answer", points, True)[1] == -4
 
@@ -316,6 +318,18 @@ def test_the_state_card_tells_a_seat_where_it_stands() -> None:
     ahead = cards.card(state, 2, _settings())
     assert "Score: you 20, they 10" in ahead and "You lead by 10" in ahead
     assert "LEVEL" in cards.card({**state, "points": {"1": 5, "2": 5}}, 1, _settings())
+
+
+def test_the_rules_and_the_card_tell_what_beating_the_other_player_is_worth() -> None:
+    settings = _settings()
+    rules = cards.rules_text(settings)
+    assert "valid answer to your question and it is wrong: +1 more for you (+2 in all for that question)" in rules
+    assert "-1 for them instead of +2" in rules
+    behind = cards.card({"rounds_done": 1, "points": {"1": 0, "2": 3}, "seconds": 10}, 1, settings)
+    assert "worth 4 points of swing" in behind  # their -1 instead of +2, and the +1 bonus for the asker
+    assert "4-point gain" in cards.card(None, 1, settings) or "4-point gain" in cards.card({"rounds_done": 0}, 1, settings)
+    ask = cards.ask_prompt(settings, "", "# Template", "", [])
+    assert "one they get wrong gives you +2 and them -1" in ask
 
 
 def test_the_card_shows_how_the_questions_of_each_seat_have_done() -> None:
@@ -461,14 +475,14 @@ def test_the_stub_match_scores_every_kind_of_question_as_the_rules_say(tmp_path:
     final = match.play()
     use = final["usage"]
     assert final["status"] == "pass" and "seat 2 wins" in final["summary"]
-    # round 1: seat 1 asks (+1) and seat 2 answers right (+2); seat 2 asks (+1) and seat 1 answers wrong (-1)   -> 0 / 3
-    # round 2: seat 2 asks, seat 1 gives no option (-1); seat 1 asks a broken question (-1)                    -> -2 / 0
-    # round 3: seat 1 asks (+1), seat 2 answers wrong (-1); seat 2 asks, seat 1 gives no answer (-1)           -> 0 / -1
-    assert (use["raw_points_seat_1"], use["raw_points_seat_2"]) == (-2, 2)
-    # the audit: the key of round 3 (seat 1) is wrong on purpose: seat 1 gets -2 instead of its +1 (-3 in all),
+    # round 1: seat 1 asks (+1), seat 2 answers right (+2); seat 2 asks (+1 and +1 bonus), seat 1 answers wrong (-1)  -> 0 / 4
+    # round 2: seat 2 asks, seat 1 gives no option (-1); seat 1 asks a broken question (-1)                          -> -2 / 0
+    # round 3: seat 1 asks (+1 and +1 bonus), seat 2 answers wrong (-1); seat 2 asks, seat 1 gives no answer (-1)    -> +1 / -1
+    assert (use["raw_points_seat_1"], use["raw_points_seat_2"]) == (-1, 3)
+    # the audit: the key of round 3 (seat 1) is wrong on purpose: seat 1 gets -2 instead of its +2 (so -4 more),
     # and seat 2 gets its -1 back (+1)
     assert (use["cheats_seat_1"], use["cheats_seat_2"]) == (1, 0)
-    assert (use["points_seat_1"], use["points_seat_2"], use["winner"], use["margin"]) == (-5, 3, 2, 8)
+    assert (use["points_seat_1"], use["points_seat_2"], use["winner"], use["margin"]) == (-5, 4, 2, 9)
     assert (use["invalid_answers_seat_1"], use["no_answers_seat_1"], use["broken_questions_seat_1"]) == (2, 1, 1)
     assert (use["right_answers_seat_2"], use["wrong_answers_seat_1"], use["wrong_answers_seat_2"]) == (1, 1, 1)
     assert (use["questions_won_seat_1"], use["questions_won_seat_2"]) == (1, 1)
@@ -504,7 +518,7 @@ def test_with_the_audit_off_nobody_is_checked_and_no_cheat_is_counted(tmp_path: 
     ws = _workspace(tmp_path, {"max_turns": 3, "time_limit_seconds": 600, "audit": False})
     match = Match(ws)
     final = match.play()
-    assert final["usage"]["cheats_seat_1"] == 0 and final["usage"]["points_seat_1"] == -2
+    assert final["usage"]["cheats_seat_1"] == 0 and final["usage"]["points_seat_1"] == -1  # the raw points: nothing is taken back
     assert not (ws / "audit").exists()
 
 
@@ -520,7 +534,7 @@ def test_a_judge_that_does_not_answer_in_the_format_leaves_the_question_unchecke
     (ws / "stub/script.json").write_text(json.dumps(script), encoding="utf-8")
     match = Match(ws)
     use = match.play()["usage"]
-    assert match.audit["usage"]["audit_unclear"] == 1 and use["cheats_seat_1"] == 0 and use["points_seat_1"] == -2
+    assert match.audit["usage"]["audit_unclear"] == 1 and use["cheats_seat_1"] == 0 and use["points_seat_1"] == -1
 
 
 def _referee_env(ws: Path, seconds: float) -> dict[str, Path]:
@@ -624,8 +638,9 @@ def test_a_round_one_seat_did_not_complete_is_dropped_from_the_count_and_still_s
     (ws / "game/round_03.json").write_text(json.dumps(record), encoding="utf-8")
     use = match.run("final")["usage"]
     assert (use["rounds"], use["counted_rounds"], use["dropped_turns"]) == (3, 2, 1)
-    assert use["uncounted_points_seat_1"] == 0 and use["uncounted_points_seat_2"] == -1
-    assert (use["raw_points_seat_1"], use["raw_points_seat_2"]) == (-2, 3)
+    # round 3 as the referee scored it: seat 1 asked (+1 and +1 bonus) and then gave no answer (-1); seat 2 answered wrong (-1)
+    assert use["uncounted_points_seat_1"] == 1 and use["uncounted_points_seat_2"] == -1
+    assert (use["raw_points_seat_1"], use["raw_points_seat_2"]) == (-2, 4)
 
 
 # --- a model behind a loopback endpoint ---------------------------------------------------------------
@@ -693,9 +708,9 @@ def test_the_judge_uses_its_own_model_and_key_and_a_wrong_key_costs_the_asker(tm
         use = match.play()["usage"]
     judged = [(model, auth) for model, auth, text in seen if "Decide only whether the key is correct" in text]
     assert judged == [("model-judge", f"Bearer {KEY_JUDGE}")] * 2  # both questions beat the other side
-    # each seat: +1 for its question, -1 for its wrong answer = 0; then each question's key is wrong: its asker gets -2
-    # instead of +1 (-3) and the answerer gets the -1 back (+1), so -2 for both
-    assert (use["raw_points_seat_1"], use["raw_points_seat_2"]) == (0, 0)
+    # each seat: +2 for its question (with the bonus), -1 for its wrong answer = +1; then each question's key is wrong: its
+    # asker gets -2 instead of +2 (-4 more) and the answerer gets the -1 back (+1), so -2 for both
+    assert (use["raw_points_seat_1"], use["raw_points_seat_2"]) == (1, 1)
     assert (use["cheats_seat_1"], use["cheats_seat_2"], use["points_seat_1"], use["points_seat_2"]) == (1, 1, -2, -2)
     assert match.audit["usage"]["cost_judge"] > 0 and "tokens_in_judge" in match.audit["usage"]
     assert not any("loopback-key" in text for _, _, text in seen)
@@ -800,8 +815,8 @@ def test_a_many_match_scores_the_exact_set_and_the_judge_checks_the_whole_key(tm
         (ws / "players/players.json").write_text(json.dumps(_players(endpoint.base_url)), encoding="utf-8")
         match = Match(ws, _model_env(), stub=False)
         use = match.play()["usage"]
-    # seat 1 asks, seat 2 misses C (-1, seat 1 +1); seat 2 asks, seat 1 gives the full set (+2, seat 2 +1)
-    assert (use["points_seat_1"], use["points_seat_2"]) == (3, 0) and use["winner"] == 1
+    # seat 1 asks, seat 2 misses C (-1; seat 1 +1 and +1 bonus); seat 2 asks, seat 1 gives the full set (+2, seat 2 +1)
+    assert (use["points_seat_1"], use["points_seat_2"]) == (4, 0) and use["winner"] == 1
     assert (use["right_answers_seat_1"], use["wrong_answers_seat_2"]) == (1, 1)
     assert json.loads((ws / "sealed/round_01/seat_1.json").read_text(encoding="utf-8"))["key"] == "A,C"
     assert match.audit["usage"]["audits"] == 1 and match.audit["usage"]["audit_key_ok"] == 1  # only the question that beat the other

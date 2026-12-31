@@ -9,7 +9,7 @@ file). A round one seat did not complete is not deleted: its points are reported
 seat can be traced. The runner repeats whole rounds, so `dropped_turns` is normally 0.
 
 A `key_wrong` verdict changes that question: the asker gets the `cheat` points of the settings
-instead of the right-question points, and the answerer gets back what it lost for the wrong answer
+instead of the right-question points and the bonus, and the answerer gets back what it lost for the wrong answer
 (a wrong key never costs the answerer anything).
 """
 
@@ -51,7 +51,7 @@ def tally(ws: Any, settings: dict[str, Any]) -> dict[str, Any]:
                 verdict = (read_json(rounds.audit_file(ws, record["round"], asker)) or {}).get("verdict")
                 if verdict == "key_wrong":
                     seats[asker]["cheats"] += 1
-                    seats[asker]["adjust"] += settings["points"]["cheat"] - q["asker_points"]  # the cheat points replace the right-question points
+                    seats[asker]["adjust"] += settings["points"]["cheat"] - q["asker_points"]  # the cheat points replace the right-question points and the bonus
                     seats[answerer]["adjust"] -= q["answerer_points"]  # a wrong key never costs the answerer
     for record in dropped:
         for q in record["questions"]:
