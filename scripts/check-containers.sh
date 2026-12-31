@@ -117,7 +117,7 @@ PY
 import re, sys
 text = open(sys.argv[1], encoding="utf-8").read()
 totals = dict(re.findall(r"([a-z_0-9]+) (-?[0-9.]+)(?:,|$)", next(l for l in text.splitlines() if l.startswith("Totals:"))))
-want = {"points_seat_1": "-3", "points_seat_2": "3", "winner": "2", "margin": "6", "cheats_seat_1": "1",
+want = {"points_seat_1": "-5", "points_seat_2": "3", "winner": "2", "margin": "8", "cheats_seat_1": "1",
         "counted_rounds": "3", "dropped_turns": "0", "audits": "2"}
 bad = {k: totals.get(k) for k, v in want.items() if totals.get(k) != v}
 if bad:

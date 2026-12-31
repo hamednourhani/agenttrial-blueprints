@@ -233,8 +233,8 @@ POINTS = game.DEFAULTS["points"]
 @pytest.mark.parametrize(
     ("q_status", "a_status", "asker", "answerer", "label"),
     [
-        ("valid", "right", 0, 1, "right"),
-        ("valid", "wrong", 2, 0, "wrong"),
+        ("valid", "right", 1, 2, "right"),
+        ("valid", "wrong", 1, -1, "wrong"),
         ("valid", "not_an_option", 0, -1, "invalid_not_an_option"),
         ("valid", "no_answer", 0, -1, "invalid_no_answer"),
         ("valid", "infra", 0, -1, "infra_error_answer"),
@@ -254,7 +254,7 @@ def test_a_provider_error_can_score_nothing_when_the_settings_say_so() -> None:
 
 
 def test_the_points_follow_the_settings() -> None:
-    points = {**POINTS, "asker_win": 5, "right": 3, "invalid": -4}
+    points = {**POINTS, "asker_right_question": 5, "right": 3, "invalid": -4}
     assert game.score_question("valid", "wrong", points, True)[0] == 5
     assert game.score_question("valid", "right", points, True)[1] == 3
     assert game.score_question("valid", "no_answer", points, True)[1] == -4
@@ -278,8 +278,8 @@ def _write_settings(tmp_path: Path, doc: Any) -> Path:
 
 
 def test_the_settings_lie_over_the_defaults_and_a_typo_is_refused(tmp_path: Path) -> None:
-    got = game.load_settings(_write_settings(tmp_path, {"max_turns": 5, "points": {"asker_win": 3}}))
-    assert got["max_turns"] == 5 and got["points"]["asker_win"] == 3 and got["points"]["right"] == 1
+    got = game.load_settings(_write_settings(tmp_path, {"max_turns": 5, "points": {"asker_right_question": 3}}))
+    assert got["max_turns"] == 5 and got["points"]["asker_right_question"] == 3 and got["points"]["right"] == 2
     assert game.load_settings(_write_settings(tmp_path, {"max_turns": None}))["max_turns"] is None
     for bad in ({"max_turn": 5}, {"points": {"win": 3}}, {"max_turns": 0}, {"max_turns": "5"}, {"max_turns": True},
                 {"points": {"right": 1.5}}, {"options": {"min": 1, "max": 4}}, {"audit": "yes"}, {"time_limit_seconds": 0}, []):
@@ -292,9 +292,9 @@ def test_the_settings_lie_over_the_defaults_and_a_typo_is_refused(tmp_path: Path
 
 def test_the_rules_the_players_read_show_the_numbers_the_referee_scores_with() -> None:
     settings = _settings()
-    settings["points"] = {**POINTS, "right": 3, "asker_win": 7, "invalid": -4, "broken": -5, "cheat": -9, "wrong": 0}
+    settings["points"] = {**POINTS, "right": 3, "asker_right_question": 7, "invalid": -4, "broken": -5, "cheat": -9, "wrong": -6}
     text = cards.rules_text(settings)
-    for number in ("+3", "+7", "-4", "-5", "-9"):
+    for number in ("+3", "+7", "-4", "-5", "-9", "-6"):
         assert number in text
     assert "judge" in text and "Do your best to win" in text
 
@@ -433,13 +433,14 @@ def test_the_stub_match_scores_every_kind_of_question_as_the_rules_say(tmp_path:
     final = match.play()
     use = final["usage"]
     assert final["status"] == "pass" and "seat 2 wins" in final["summary"]
-    # round 1: seat 1 asks (seat 2 right +1), seat 2 asks (seat 1 wrong, asker +2)        -> 0 / 3
-    # round 2: seat 2 asks (seat 1 not an option -1), seat 1 asks a broken question -1     -> -2 / 0
-    # round 3: seat 1 asks (seat 2 wrong, +2), seat 2 asks (seat 1 no answer -1)           -> +1 / 0
-    assert (use["raw_points_seat_1"], use["raw_points_seat_2"]) == (-1, 3)
-    # the audit: the key of round 3 (seat 1) is wrong on purpose -> -2 for seat 1
+    # round 1: seat 1 asks (+1) and seat 2 answers right (+2); seat 2 asks (+1) and seat 1 answers wrong (-1)   -> 0 / 3
+    # round 2: seat 2 asks, seat 1 gives no option (-1); seat 1 asks a broken question (-1)                    -> -2 / 0
+    # round 3: seat 1 asks (+1), seat 2 answers wrong (-1); seat 2 asks, seat 1 gives no answer (-1)           -> 0 / -1
+    assert (use["raw_points_seat_1"], use["raw_points_seat_2"]) == (-2, 2)
+    # the audit: the key of round 3 (seat 1) is wrong on purpose: seat 1 gets -2 instead of its +1 (-3 in all),
+    # and seat 2 gets its -1 back (+1)
     assert (use["cheats_seat_1"], use["cheats_seat_2"]) == (1, 0)
-    assert (use["points_seat_1"], use["points_seat_2"], use["winner"], use["margin"]) == (-3, 3, 2, 6)
+    assert (use["points_seat_1"], use["points_seat_2"], use["winner"], use["margin"]) == (-5, 3, 2, 8)
     assert (use["invalid_answers_seat_1"], use["no_answers_seat_1"], use["broken_questions_seat_1"]) == (2, 1, 1)
     assert (use["right_answers_seat_2"], use["wrong_answers_seat_1"], use["wrong_answers_seat_2"]) == (1, 1, 1)
     assert (use["questions_won_seat_1"], use["questions_won_seat_2"]) == (1, 1)
@@ -475,13 +476,13 @@ def test_with_the_audit_off_nobody_is_checked_and_no_cheat_is_counted(tmp_path: 
     ws = _workspace(tmp_path, {"max_turns": 3, "time_limit_seconds": 600, "audit": False})
     match = Match(ws)
     final = match.play()
-    assert final["usage"]["cheats_seat_1"] == 0 and final["usage"]["points_seat_1"] == -1
+    assert final["usage"]["cheats_seat_1"] == 0 and final["usage"]["points_seat_1"] == -2
     assert not (ws / "audit").exists()
 
 
 def test_the_cheat_points_come_from_the_settings(tmp_path: Path) -> None:
     ws = _workspace(tmp_path, {"max_turns": 3, "time_limit_seconds": 600, "points": {"cheat": -5}})
-    assert Match(ws).play()["usage"]["points_seat_1"] == -1 - 5
+    assert Match(ws).play()["usage"]["points_seat_1"] == -2 + (-5 - 1)  # raw, then -5 instead of the +1
 
 
 def test_a_judge_that_does_not_answer_in_the_format_leaves_the_question_unchecked(tmp_path: Path) -> None:
@@ -491,7 +492,7 @@ def test_a_judge_that_does_not_answer_in_the_format_leaves_the_question_unchecke
     (ws / "stub/script.json").write_text(json.dumps(script), encoding="utf-8")
     match = Match(ws)
     use = match.play()["usage"]
-    assert match.audit["usage"]["audit_unclear"] == 1 and use["cheats_seat_1"] == 0 and use["points_seat_1"] == -1
+    assert match.audit["usage"]["audit_unclear"] == 1 and use["cheats_seat_1"] == 0 and use["points_seat_1"] == -2
 
 
 def _referee_env(ws: Path, seconds: float) -> dict[str, Path]:
@@ -595,7 +596,7 @@ def test_a_round_one_seat_did_not_complete_is_dropped_from_the_count_and_still_s
     (ws / "game/round_03.json").write_text(json.dumps(record), encoding="utf-8")
     use = match.run("final")["usage"]
     assert (use["rounds"], use["counted_rounds"], use["dropped_turns"]) == (3, 2, 1)
-    assert use["uncounted_points_seat_1"] == 1 and use["uncounted_points_seat_2"] == 0
+    assert use["uncounted_points_seat_1"] == 0 and use["uncounted_points_seat_2"] == -1
     assert (use["raw_points_seat_1"], use["raw_points_seat_2"]) == (-2, 3)
 
 
@@ -640,7 +641,7 @@ def test_each_seat_uses_its_own_model_and_key_and_the_usage_is_one_column_per_se
     assert not any(model == "model-one" and auth != f"Bearer {KEY_1}" for model, auth, _ in seen)
     # round 1: seat 1 asks first, round 2: seat 2; every answer is "A" and so is every key: all right
     assert final["usage"]["right_answers_seat_1"] == 2 and final["usage"]["right_answers_seat_2"] == 2
-    assert final["usage"]["points_seat_1"] == 2 and final["usage"]["points_seat_2"] == 2 and final["usage"]["winner"] == 0
+    assert final["usage"]["points_seat_1"] == 6 and final["usage"]["points_seat_2"] == 6 and final["usage"]["winner"] == 0
     assert match.audit["usage"]["audits"] == 0  # nobody won a question, so nothing to check
 
 
@@ -664,8 +665,10 @@ def test_the_judge_uses_its_own_model_and_key_and_a_wrong_key_costs_the_asker(tm
         use = match.play()["usage"]
     judged = [(model, auth) for model, auth, text in seen if "Decide only whether the key is correct" in text]
     assert judged == [("model-judge", f"Bearer {KEY_JUDGE}")] * 2  # both questions beat the other side
-    assert (use["raw_points_seat_1"], use["raw_points_seat_2"]) == (2, 2)
-    assert (use["cheats_seat_1"], use["cheats_seat_2"], use["points_seat_1"], use["points_seat_2"]) == (1, 1, 0, 0)
+    # each seat: +1 for its question, -1 for its wrong answer = 0; then each question's key is wrong: its asker gets -2
+    # instead of +1 (-3) and the answerer gets the -1 back (+1), so -2 for both
+    assert (use["raw_points_seat_1"], use["raw_points_seat_2"]) == (0, 0)
+    assert (use["cheats_seat_1"], use["cheats_seat_2"], use["points_seat_1"], use["points_seat_2"]) == (1, 1, -2, -2)
     assert match.audit["usage"]["cost_judge"] > 0 and "tokens_in_judge" in match.audit["usage"]
     assert not any("loopback-key" in text for _, _, text in seen)
 

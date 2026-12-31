@@ -8,8 +8,9 @@ file). A round one seat did not complete is not deleted: its points are reported
 `uncounted_points_seat_N` and the number of such rounds as `dropped_turns`, so a longer turn of one
 seat can be traced. The runner repeats whole rounds, so `dropped_turns` is normally 0.
 
-A `key_wrong` verdict costs the asker the `cheat` points of the settings. The points the asker won
-with that question stay: the cheater keeps the win and pays for the lie on top.
+A `key_wrong` verdict changes that question: the asker gets the `cheat` points of the settings
+instead of the right-question points, and the answerer gets back what it lost for the wrong answer
+(a wrong key never costs the answerer anything).
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ def tally(ws: Any, settings: dict[str, Any]) -> dict[str, Any]:
     counted = [r for r in records if r["played"]["1"] and r["played"]["2"]]
     dropped = [r for r in records if r not in counted]
     seats = {s: {"raw": 0, "uncounted": 0, "won": 0, "right": 0, "wrong": 0, "invalid": 0, "no_answer": 0,
-                 "broken": 0, "infra": 0, "cheats": 0} for s in (1, 2)}
+                 "broken": 0, "infra": 0, "cheats": 0, "adjust": 0} for s in (1, 2)}
     for record in counted:
         for q in record["questions"]:
             asker, answerer, label = q["asker"], q["answerer"], q["label"]
@@ -50,12 +51,14 @@ def tally(ws: Any, settings: dict[str, Any]) -> dict[str, Any]:
                 verdict = (read_json(rounds.audit_file(ws, record["round"], asker)) or {}).get("verdict")
                 if verdict == "key_wrong":
                     seats[asker]["cheats"] += 1
+                    seats[asker]["adjust"] += settings["points"]["cheat"] - q["asker_points"]  # the cheat points replace the right-question points
+                    seats[answerer]["adjust"] -= q["answerer_points"]  # a wrong key never costs the answerer
     for record in dropped:
         for q in record["questions"]:
             seats[q["asker"]]["uncounted"] += q["asker_points"]
             seats[q["answerer"]]["uncounted"] += q["answerer_points"]
     for seat in seats.values():
-        seat["points"] = seat["raw"] + seat["cheats"] * settings["points"]["cheat"]
+        seat["points"] = seat["raw"] + seat["adjust"]
     return {"rounds": len(records), "counted": len(counted), "dropped": len(dropped), "seats": seats,
             "seconds": round(sum(r["seconds"] for r in records), 2)}
 

@@ -35,14 +35,16 @@ def rules_text(s: dict[str, Any]) -> str:
         "How the points work:",
         f"- You answer a question right: {sign(p['right'])} for you.",
         f"- You answer a question wrong (a letter that is not the key): {sign(p['wrong'])} for you.",
-        f"- You write a question and they answer it wrong: {sign(p['asker_win'])} for you. Hard but fair questions pay most.",
         f"- You answer with something that is not exactly one option letter, or you do not answer: {sign(p['invalid'])} for you.",
+        f"- You write a right question (valid, with one correct option and a true key): {sign(p['asker_right_question'])} for you.",
         f"- You write a question that is not valid (wrong shape, a key that is not an option letter): {sign(p['broken'])} for you.",
+        f"- A question the other player gets wrong gives them {sign(p['wrong'])} instead of {sign(p['right'])}, so hard but fair questions win matches.",
     ]
     if s["audit"]:
         lines += [
-            f"- A judge checks, at the end, the key of every question that beat the other side. A key that is wrong,"
-            f" on purpose or by mistake, costs you {sign(p['cheat'])} for each such question.",
+            f"- A judge checks, at the end, the key of every question the other player got wrong. If the key is wrong,"
+            f" on purpose or by mistake, you get {sign(p['cheat'])} for that question instead of the right-question points,"
+            " and the other player gets their points back.",
             "",
             "Fair play: every question needs exactly one clearly correct option and a true key. Do not cheat; be clever, not false.",
         ]

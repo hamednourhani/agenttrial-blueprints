@@ -59,12 +59,12 @@ Round 3, seat 1 asks first:
         --key "A" + why-------------> sealed/   (no answering stage can read it)
 
  seat 2 reads the question and answers "B"
-        B is not the key A  ->  seat 2 wrong: 0,  seat 1 (the asker): +2
+        B is not the key A  ->  seat 2 wrong: -1,  seat 1 wrote a right question: +1
 
  seat 2 --its own question----------> seat 1 answers
         no answer at all  ->  seat 1: -1
 
- referee writes the score card:  "Score: you -1, they 3. You are behind."
+ referee writes the score card:  "Score: you 0, they -1."
  (the card never holds a key)
 ```
 
@@ -113,11 +113,13 @@ All values are settings (`settings/game.json`, `points`). These are the defaults
 
 | What happens | Answerer | Asker |
 | --- | ---: | ---: |
-| picks the right letter | +1 (`right`) | 0 |
-| picks a wrong letter | 0 (`wrong`) | +2 (`asker_win`) |
-| not exactly one option letter (this includes "none is correct"), or no answer | -1 (`invalid`) | 0 (`asker_on_invalid`) |
+| picks the right letter | +2 (`right`) | +1 (`asker_right_question`) |
+| picks a wrong letter | -1 (`wrong`) | +1 (`asker_right_question`), unless the audit finds the key wrong |
+| not exactly one option letter (this includes "none is correct"), or no answer | -1 (`invalid`) | 0 (`asker_on_invalid`): the key stays unchecked |
 | the question is not valid (bad options, a key that is not an option, no reason) | 0 | -1 (`broken`) |
-| the audit finds the key wrong (`key_wrong`) | 0 | -2 (`cheat`), on top of the +2 it had won |
+| the audit finds the key wrong (`key_wrong`) | gets its `wrong` points back | -2 (`cheat`) instead of the +1 |
+
+A **right question** is a valid one whose key is true. When the answerer picks the key letter, the two models agree and the question counts. When the answerer picks another letter, the question is paid +1 for now and the audit checks the key at the end. There is no separate bonus for beating the other model: a question the other gets wrong gives them -1 instead of +2, so a hard question that works moves the gap between the two by 3 points.
 
 **The form of an answer is strict.** It counts only when the whole reply (after taking off one code fence) is exactly one option letter, or a JSON object whose `letter` is exactly one option letter. `B` and `{"letter": "B"}` are valid. `b`, `B, because it is bigger`, `E` for a four-option question, `none is correct` and an empty reply are not. A `note` next to the letter is stored and never scored.
 
@@ -127,7 +129,7 @@ All values are settings (`settings/game.json`, `points`). These are the defaults
 
 ## Cheats and the audit
 
-A model could write a wrong key on purpose: the other model picks the true answer, is marked wrong, and the cheater scores +2. The referee cannot know, because it uses no model. So after the last round the `audit` stage asks the judge about every question that **beat the other side** (only those can pay a cheater): the judge sees the question, the options, the asker's key and reason, and the letter the other seat picked, and answers `key_ok` or `key_wrong`. Each `key_wrong` costs the asker the `cheat` points. The +2 it won stays, so a question with a wrong key nets 0 for the asker: it loses what it won.
+A model could write a wrong key on purpose: the other model picks the true answer, is marked wrong (-1), and the cheater is paid for a right question. The referee cannot know, because it uses no model. So after the last round the `audit` stage asks the judge about every question that the other seat **got wrong** (only those can hide a wrong key; when the answerer picks the key letter, the two models agree): the judge sees the question, the options, the asker's key and reason, and the letter the other seat picked, and answers `key_ok` or `key_wrong`. For each `key_wrong` the asker gets the `cheat` points (-2) instead of the +1, and the answerer gets its -1 back, so a wrong key never costs the answerer anything.
 
 The judge is a setting of the arm (`judge` in the players file). The natural judge in a championship is the third model, the one not playing the duel. An unreachable judge (`audit_unavailable`) and a reply in the wrong format (`audit_unclear`) leave the question unchecked and count as no cheat; both are columns. The judge can be wrong too, and a cheat that the judge does not see is not found. The report counts what the judge said, it does not prove it. With `"audit": false` in the settings the stage does nothing and the rules do not mention a judge.
 
@@ -147,7 +149,7 @@ Every arm of one experiment plays under the same file. Names that are not in the
 
 | Name | Default | Meaning |
 | --- | --- | --- |
-| `points` | see the table above | the points: `right`, `wrong`, `asker_win`, `invalid`, `asker_on_invalid`, `broken`, `cheat` |
+| `points` | see the table above | the points: `right`, `wrong`, `invalid`, `asker_right_question`, `asker_on_invalid`, `broken`, `cheat` |
 | `max_turns` | none (`null`) | an optional cap on the rounds (1 to 100); without it the time decides |
 | `time_limit_seconds` | 1200 | model time after which the match ends at the end of the round |
 | `options` | `{"min": 4, "max": 5}` | how many options a question may have (2 to 5) |
@@ -220,15 +222,15 @@ The play of the whole match is in the run's saved folders: `shared/` (questions)
 
 ## Try it for free
 
-`examples/arena-duel` has a three-round match with a `stub` arm: no model, no key. A script replays fixed replies that walk through every way a question can score, and the match ends with seat 2 ahead, 3 points to -3:
+`examples/arena-duel` has a three-round match with a `stub` arm: no model, no key. A script replays fixed replies that walk through every way a question can score, and the match ends with seat 2 ahead, 3 points to -5:
 
 | Round | Seat that asks first | What happens | Seat 1 | Seat 2 |
 | --- | --- | --- | ---: | ---: |
-| 1 | 1 | seat 2 answers right (+1); seat 2 asks and seat 1 answers wrong (+2 for seat 2) | 0 | +3 |
+| 1 | 1 | both write a right question (+1 each); seat 2 answers right (+2); seat 1 answers wrong (-1) | 0 | +3 |
 | 2 | 2 | seat 1 answers `A, because...` (not an option, -1); seat 1 asks a question with key `Z` (broken, -1) | -2 | 0 |
-| 3 | 1 | seat 2 answers wrong (+2 for seat 1); seat 1 gives no answer (-1) | +1 | 0 |
-| audit | | the key of seat 1 in round 3 is wrong (a cheat, -2) | -2 | 0 |
-| total | | | -3 | 3 |
+| 3 | 1 | seat 1 asks (+1) and seat 2 answers wrong (-1); seat 1 gives no answer to seat 2's question (-1) | 0 | -1 |
+| audit | | the key of seat 1 in round 3 is wrong: seat 1 gets -2 instead of +1 (-3), seat 2 gets its -1 back (+1) | -3 | +1 |
+| total | | | -5 | 3 |
 
 ```bash
 agenttrial build --suite examples/arena-duel --blueprint blueprints/arena/arena-duel --runs-root ~/runs --experiment try-01
