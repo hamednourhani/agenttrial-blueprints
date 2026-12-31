@@ -1,5 +1,11 @@
 # agenttrial-blueprints
 
+[![Last commit](https://img.shields.io/github/last-commit/hamednourhani/agenttrial-blueprints)](https://github.com/hamednourhani/agenttrial-blueprints/commits/main)
+[![agenttrial 1.0.x](https://img.shields.io/badge/agenttrial-1.0.x-blue)](https://github.com/hamednourhani/agenttrial)
+[![Coding blueprints](https://img.shields.io/github/directory-file-count/hamednourhani/agenttrial-blueprints/blueprints/longitudinal?type=dir&label=coding%20blueprints)](https://github.com/hamednourhani/agenttrial-blueprints/tree/main/blueprints/longitudinal)
+[![Docker needed](https://img.shields.io/badge/Docker-needed-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/get-docker/)
+[![Docs](https://img.shields.io/badge/docs-read-blue)](https://github.com/hamednourhani/agenttrial/blob/main/docs/README.md)
+
 Ready-made blueprints for [agenttrial](https://github.com/hamednourhani/agenttrial), each with a small example suite and a free arm, so you can run a real experiment without writing a flow.
 
 A **blueprint** is the machinery of one kind of experiment: the flow (which stages run, in what order, with which loops), the stage files, where each stage runs, the programs the stages run and the Dockerfiles of their images. A **suite** holds only the content (tasks, hidden checks, brief) and names the blueprint it runs on. The `agenttrial` tool knows no stage by name: everything in this repository is data and programs you can read, copy and change.
@@ -9,18 +15,12 @@ A **blueprint** is the machinery of one kind of experiment: the flow (which stag
 | Blueprint | What it does |
 | --- | --- |
 | [`longitudinal/python-dev-one-gate`](blueprints/longitudinal/python-dev-one-gate/) | A model builds a Python package task by task; one gate re-runs the hidden scenarios of every task so far. |
-| [`longitudinal/python-dev-judge-gate`](blueprints/longitudinal/python-dev-judge-gate/) | The Python blueprint with an LLM judge before the gate. The judge only records; compare it with the gate afterwards. |
-| [`longitudinal/go-dev-one-gate`](blueprints/longitudinal/go-dev-one-gate/) | The same for a Go program. |
-| [`longitudinal/java-dev-one-gate`](blueprints/longitudinal/java-dev-one-gate/) | The same for a Java (Gradle) program. |
-| [`longitudinal/typescript-dev-one-gate`](blueprints/longitudinal/typescript-dev-one-gate/) | The same for a TypeScript program. |
+| [`longitudinal/python-dev-judge-gate`](blueprints/longitudinal/python-dev-judge-gate/) | `python-dev-one-gate` plus an LLM judge before the gate. The judge only records; compare it with the gate afterwards. |
+| [`longitudinal/go-dev-one-gate`](blueprints/longitudinal/go-dev-one-gate/) | A model builds a Go program task by task; one gate re-runs the hidden scenarios of every task so far. |
+| [`longitudinal/java-dev-one-gate`](blueprints/longitudinal/java-dev-one-gate/) | A model builds a Java (Gradle) program task by task; one gate re-runs the hidden scenarios of every task so far. |
+| [`longitudinal/typescript-dev-one-gate`](blueprints/longitudinal/typescript-dev-one-gate/) | A model builds a TypeScript program task by task; one gate re-runs the hidden scenarios of every task so far. |
 
-**Bench blueprints** (`blueprints/bench/`) are not coding runs: a model answers fixed cases and a scorer compares the answers with a hidden key.
-
-| Blueprint | What it does |
-| --- | --- |
-| [`bench/bench-answer-score`](blueprints/bench/bench-answer-score/) | One model answer per case, scored against a hidden key (`location`, `contains`, `choice`). One arm per model. The use case (bugs, security, triage) is the suite. Suites and example runs are listed in its README. |
-
-The four `*-dev-one-gate` blueprints share one flow (the judge blueprint adds one stage before the gate): the agent and a build check ("smoke") repeat on their own up to 4 times, then the gate runs, and the whole group repeats up to 10 times until the gate passes. Metrics run once per task.
+The `*-dev-one-gate` blueprints, one per language, share one flow (the judge blueprint adds one stage before the gate): the agent and a build check ("smoke") repeat on their own up to 4 times, then the gate runs, and the whole group repeats up to 10 times until the gate passes. Metrics run once per task.
 
 ```text
 for each task:
@@ -32,6 +32,12 @@ for each task:
 ```
 
 The report adds up the numbers the stages report, one column per name: `tries`, `smoke_checks`, `regressions` (earlier checks that broke again), `steps`, `tokens_in`, `tokens_out`, `cached_tokens`, `reasoning_tokens`, `truncated_responses` and `cost`. Each blueprint's own README has the flow picture, the stage table, the settings an arm can change, and how to extend it.
+
+**Bench blueprints** (`blueprints/bench/`) are not coding runs: a model answers fixed cases and a scorer compares the answers with a hidden key.
+
+| Blueprint | What it does |
+| --- | --- |
+| [`bench/bench-answer-score`](blueprints/bench/bench-answer-score/) | One model answer per case, scored against a hidden key (`location`, `contains`, `choice`). One arm per model. The use case (bugs, security, triage) is the suite. Suites and example runs are listed in its README. |
 
 ## Checking a change
 
@@ -46,7 +52,7 @@ The tests run the stage programs on the host against a fake model endpoint. `scr
 
 ## Versions
 
-All four blueprints share one release version (the `VERSION` file in each folder, the tag of this repository, and [CHANGELOG.md](CHANGELOG.md)). An experiment copies its blueprint when it is built and never reads this repository again, so a new version never changes an existing run. To run on a version, check out its tag.
+All blueprints share one release version (the `VERSION` file in each folder, the tag of this repository, and [CHANGELOG.md](CHANGELOG.md)). An experiment copies its blueprint when it is built and never reads this repository again, so a new version never changes an existing run. To run on a version, check out its tag.
 
 ## Use one
 

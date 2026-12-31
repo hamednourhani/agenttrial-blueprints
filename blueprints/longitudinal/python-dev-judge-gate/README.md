@@ -119,6 +119,12 @@ agenttrial run \
 
 Facts about the program the agent writes (`PACKAGE`, `TARGET` as the factory, for example `app:create_system`, and `INVARIANT_HOOK`) belong to the suite, not to an arm: the suite supplies them in `settings/system.json` (mapped with `files`, see `needs` in `blueprint.yaml`), and only the smoke check and the gate read that folder. Missing values default to `app` and `app:create_system`. `TIMEOUT_SECONDS` is a stage setting. A treatment may still override any value for one arm under `stages.<stage>.run.env`, which wins over the file.
 
+## Suite and example run
+
+- **Suite:** [`codebase-decay-b2b-retail-py-judge-v1`](https://github.com/hamednourhani/agenttrial-suites/tree/main/codebase-decay-b2b-retail-py-judge-v1), the 23 compact B2B retail tasks with a list of expected scenarios per task.
+- **Example run:** [`exp11-judge-gate-py`](https://github.com/hamednourhani/agenttrial-runs/tree/main/experiments/exp11-judge-gate-py), a 5-task smoke test with `deepseek-flash` as coder and judge. The gate passed all five tasks and the judge flagged nothing; on the fifth task the judge's reply was cut at its output limit, which this blueprint records instead of guessing. It shows the blueprint and the suite run together. It does not yet show whether the judge catches bugs.
+- **Free check:** `examples/python-dev-judge-gate` has a two-task example with a `stub` arm (no model, no cost); `scripts/check-containers.sh python-dev-judge-gate` builds and runs it in real containers.
+
 ## The settings of each stage
 
 `agenttrial` has no flag for any of these: they are the `run.env` of the stage files, and a treatment (an arm folder) changes them for one arm under `stages.<stage>.run.env`. Names are exact.
