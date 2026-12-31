@@ -152,6 +152,8 @@ def ask_format_many(s: dict[str, Any], lo: int, hi: int) -> str:
         f"- options: {lo} texts, without letters in front; the letters are {', '.join(LETTERS[:lo])} in order.\n"
         f"- key: the list of the letters of ALL the correct options ({c['min']} to {c['max']} of them). The other player never sees the key or the why.\n"
         "- The other player is not told how many options are correct. Every option must be clearly right or clearly wrong, so that you can defend the whole key.\n"
+        "- Do not list the right options first. Put them in different places among the options, and do not write the options in a pattern "
+        "(for example numbers in ascending order, or the true statements before the false ones).\n"
         f"- The text of the question must tell the other player to select ALL the correct options among the {lo}, for example by ending with \"Select ALL the correct options.\" "
         f"A question with only one right option is not allowed{'' if c['min'] > 1 else ' unless the settings say so'}: it must have {c['min']} to {c['max']}.\n"
     )

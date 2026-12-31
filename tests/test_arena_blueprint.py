@@ -787,6 +787,7 @@ def test_the_players_of_a_many_match_read_the_set_rules() -> None:
     asking = cards.ask_prompt(settings, cards.card(None, 1, settings), "# Template", "", [])
     assert '"key": ["A", "C"]' in asking and "1 to 4 are correct" in asking
     assert "Select ALL the correct options." in asking and "it must have 1 to 4" in asking
+    assert "Do not list the right options first" in asking and "Do not list the right options first" not in cards.ask_prompt(_settings(), "", "# T", "", [])
     answering = cards.answer_prompt(settings, "", "", {"question": "Q?", "options": list("abcde")})
     assert "choose ALL the correct options" in answering and '{"letters": ["A", "C"]' in answering
     assert "You MUST select ALL the correct options and no other" in answering and "you get -1" in answering
