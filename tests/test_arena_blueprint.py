@@ -51,6 +51,7 @@ def _load(name: str) -> Any:
 game = _load("game")
 cards = _load("cards")
 rounds_mod = _load("rounds")
+sandbox = _load("sandbox")
 
 
 def _yaml(path: Path) -> dict[str, Any]:
@@ -73,7 +74,7 @@ def _loop() -> list[dict[str, Any]]:
 def test_the_flow_is_one_loop_of_a_round_then_the_audit_and_the_final_count() -> None:
     task = _yaml(BP / "flows/default.yaml")["task"]
     assert [s["stage"] for s in task[0]["loop"]["stages"]] == [
-        "ask_first", "answer_second", "ask_second", "answer_first", "referee"]
+        "ask_first", "answer_second", "ask_second", "answer_first", "keys", "referee"]
     assert [s["stage"] for s in task[1:]] == ["audit", "final"]
 
 
@@ -87,7 +88,7 @@ def test_no_answering_stage_can_read_a_key_or_the_record_of_the_match() -> None:
 
 def test_only_the_asking_stages_write_the_question_and_the_key() -> None:
     writers = {s["stage"] for s in _loop() if "sealed" in s["write"] or "shared" in s["write"]}
-    assert writers == {"ask_first", "ask_second"}
+    assert writers == {"ask_first", "ask_second", "keys"}  # keys only adds what the askers' programs printed
 
 
 def test_the_state_the_players_read_holds_no_key_and_only_the_referee_writes_it() -> None:
@@ -114,7 +115,7 @@ def test_only_the_stages_that_call_a_model_have_the_network_and_a_key() -> None:
         run = _yaml(BP / f"stages/{name}.yaml")["run"]
         assert run["network"] == "bridge", name
         assert all(k.startswith("AGENT_API_KEY_") for k in run["pass_env"]), name
-    for name in ("referee", "final"):
+    for name in ("keys", "referee", "final"):
         run = _yaml(BP / f"stages/{name}.yaml")["run"]
         assert "network" not in run and "pass_env" not in run, name
 
@@ -461,6 +462,7 @@ class Match:
         for rnd in range(1, limit + 1):
             for stage in ("ask_first", "answer_second", "ask_second", "answer_first"):
                 assert self.run(stage, rnd)["status"] == "pass"
+            assert self.run("keys", rnd)["status"] == "pass"
             referee = self.run("referee", rnd)
             self.statuses.append(referee["status"])
             if referee["status"] == "pass":
@@ -937,3 +939,94 @@ def test_a_seat_with_no_model_in_the_players_file_is_an_error_not_a_guess(tmp_pa
     (ws / "players/players.json").write_text(json.dumps({"seat_1": {"model": "m", "base_url": "http://x/v1"}}), encoding="utf-8")
     match = Match(ws, stub=False)
     assert match.run("ask_second", 1)["status"] == "error"  # round 1: seat 2 asks second
+
+
+# --- program mode: the asker's program prints the key ------------------------------------------------
+
+
+def test_a_plain_program_gives_its_last_line_as_the_key() -> None:
+    assert sandbox.run_program("import math\nprint('working')\nprint(math.comb(10, 3))", 5) == ("120", "")
+
+
+@pytest.mark.parametrize(("source", "reason"), [
+    ("import os\nprint(1)", "program_import"),
+    ("from random import random\nprint(random())", "program_import"),
+    ("from collections import _sys\nprint(1)", "program_import"),
+    ("open('x', 'w')\nprint(1)", "program_forbidden_name"),
+    ("print(__import__('os'))", "program_forbidden_name"),
+    ("print(().__class__)", "program_forbidden_name"),
+    ("import statistics\nprint(statistics.sys)", "program_forbidden_name"),
+    ("print(getattr(1, 'real'))", "program_forbidden_name"),
+    ("print(", "program_syntax"),
+    ("while True:\n    pass", "program_timeout"),
+    ("x = [0] * 10**9\nprint(1)", "program_failed"),
+    ("raise ValueError('no')", "program_failed"),
+    ("x = 1", "program_no_value"),
+    ("print(list(set(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'])))", "program_not_deterministic"),
+])
+def test_a_program_that_reaches_outside_or_does_not_work_gives_no_key(source: str, reason: str) -> None:
+    value, got = sandbox.run_program(source, 1)
+    assert value is None
+    # a program that never ends is stopped by the processor limit or by the clock
+    assert got == reason or (reason == "program_timeout" and got == "program_failed")
+
+
+@pytest.mark.parametrize(("given", "key", "same"), [
+    ("17", "17", True), ("17.0", "17", True), ("1,000", "1000", True), ("17.", "17", True), ("Blue", "blue", True),
+    ("A -> B", "A->B", True), ("17", "18", False), ("1,5", "15", False), (None, "1", False), ("1", None, False),
+])
+def test_two_values_are_compared_as_numbers_or_as_plain_text(given: str | None, key: str | None, same: bool) -> None:
+    assert game.same_value(given, key) is same
+
+
+def test_an_answer_in_program_mode_is_one_short_value() -> None:
+    assert game.parse_value('{"answer": 42, "note": "n"}') == ("42", "valid", "n")
+    assert game.parse_value("42") == ("42", "valid", "")
+    assert game.parse_value("")[1] == "no_answer"
+    assert game.parse_value("I think\nit is 42")[1] == "not_an_option"
+    assert game.parse_value('{"note": "no idea"}')[1] == "not_an_option"
+
+
+@pytest.mark.parametrize(("asker_right", "answerer_right", "want"), [
+    (True, False, (3, 0, "asker_won")),
+    (False, True, (0, 3, "answerer_won")),
+    (True, True, (0, 0, "too_easy")),
+    (False, False, (-1, 0, "too_hard")),
+])
+def test_the_points_of_a_program_question(asker_right: bool, answerer_right: bool, want: tuple[int, int, str]) -> None:
+    points = game.DEFAULTS["points"]
+    assert game.score_program("valid", asker_right, "valid", answerer_right, points) == want
+    assert game.score_program("broken", asker_right, "valid", answerer_right, points) == (-1, 0, "broken_question")
+    assert game.score_program("valid", asker_right, "infra", answerer_right, points) == (0, 0, "infra_error_answer")
+
+
+def test_a_program_match_runs_the_programs_and_scores_who_solved_what(tmp_path: Path) -> None:
+    seen: list[tuple[str, str]] = []
+
+    def respond(body: dict[str, Any], headers: dict[str, str]) -> tuple[int, dict[str, Any]]:
+        model_name, user = body["model"], body["messages"][-1]["content"]
+        seen.append((model_name, user))
+        if "Your move: write one question" in user:
+            # seat 1 writes a working question; seat 2 writes a program that reaches for a file
+            program = "print(6 * 7)" if model_name == "model-one" else "open('/etc/hostname').read()"
+            return 200, completion({"role": "assistant", "content": json.dumps({"question": "PUZZLE: what is six sevens?", "program": program, "why": "hard"})})
+        if "## The puzzle" in user:
+            return 200, completion({"role": "assistant", "content": json.dumps({"answer": "42" if model_name == "model-one" else "41"})})
+        return 200, completion({"role": "assistant", "content": '{"verdict": "key_ok", "reason": "fine"}'})
+
+    with serve(respond) as endpoint:
+        ws = _workspace(tmp_path, {"max_turns": 1, "time_limit_seconds": 600, "answer_mode": "program"}, stub=False)
+        (ws / "players").mkdir()
+        (ws / "players/players.json").write_text(json.dumps(_players(endpoint.base_url)), encoding="utf-8")
+        match = Match(ws, _model_env(), stub=False)
+        use = match.play()["usage"]
+    assert (use["points_seat_1"], use["points_seat_2"]) == (3, -1)  # seat 1 wins its question, seat 2's program is refused
+    assert match.audit["usage"]["audits"] == 1
+    sealed = json.loads((ws / "sealed/round_01/seat_1.json").read_text(encoding="utf-8"))
+    assert sealed["key"] == "42"
+    refused = json.loads((ws / "sealed/round_01/seat_2.json").read_text(encoding="utf-8"))
+    assert refused["key"] is None and refused["key_reason"] == "program_forbidden_name"
+    solving = [(m, u) for m, u in seen if "## The puzzle" in u]
+    by_prompt = {u for _, u in solving}
+    assert len(by_prompt) == 1  # the copy of the asker and the other seat read exactly the same words
+    assert not any("print(6 * 7)" in u for _, u in solving)

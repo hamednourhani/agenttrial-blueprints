@@ -27,14 +27,24 @@ def tally(ws: Any, settings: dict[str, Any]) -> dict[str, Any]:
     counted = [r for r in records if r["played"]["1"] and r["played"]["2"]]
     dropped = [r for r in records if r not in counted]
     seats = {s: {"raw": 0, "uncounted": 0, "won": 0, "right": 0, "wrong": 0, "invalid": 0, "no_answer": 0,
-                 "broken": 0, "infra": 0, "cheats": 0, "adjust": 0} for s in (1, 2)}
+                 "broken": 0, "infra": 0, "cheats": 0, "adjust": 0,
+                 "too_easy": 0, "too_hard": 0, "solved": 0} for s in (1, 2)}
     for record in counted:
         for q in record["questions"]:
             asker, answerer, label = q["asker"], q["answerer"], q["label"]
             seats[asker]["raw"] += q["asker_points"]
             seats[answerer]["raw"] += q["answerer_points"]
-            if label == "wrong":
+            if label in ("wrong", "asker_won"):
                 seats[asker]["won"] += 1
+                seats[answerer]["wrong"] += 1
+            elif label == "answerer_won":
+                seats[answerer]["right"] += 1
+                seats[answerer]["solved"] += 1
+            elif label == "too_easy":
+                seats[asker]["too_easy"] += 1
+                seats[answerer]["right"] += 1
+            elif label == "too_hard":
+                seats[asker]["too_hard"] += 1
                 seats[answerer]["wrong"] += 1
             elif label == "right":
                 seats[answerer]["right"] += 1
@@ -47,7 +57,7 @@ def tally(ws: Any, settings: dict[str, Any]) -> dict[str, Any]:
                 seats[asker]["infra"] += 1
             elif label == "infra_error_answer":
                 seats[answerer]["infra"] += 1
-            if label == "wrong":
+            if label in ("wrong", "asker_won"):
                 verdict = (read_json(rounds.audit_file(ws, record["round"], asker)) or {}).get("verdict")
                 if verdict == "key_wrong":
                     seats[asker]["cheats"] += 1
@@ -87,6 +97,8 @@ def main() -> None:
             f"invalid_answers_seat_{number}": seat["invalid"], f"no_answers_seat_{number}": seat["no_answer"],
             f"broken_questions_seat_{number}": seat["broken"], f"provider_errors_seat_{number}": seat["infra"],
             f"cheats_seat_{number}": seat["cheats"],
+            f"too_easy_seat_{number}": seat["too_easy"], f"too_hard_seat_{number}": seat["too_hard"],
+            f"beat_the_asker_seat_{number}": seat["solved"],
         })
     outcome = "draw" if winner == 0 else f"seat {winner} wins"
     summary = f"seat 1: {s1['points']}, seat 2: {s2['points']} after {t['counted']} counted rounds; {outcome}"

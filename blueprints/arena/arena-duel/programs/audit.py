@@ -47,12 +47,15 @@ def main() -> None:
     usage: dict[str, Any] = {"seconds": 0.0, "audits": 0, "audit_key_wrong": 0, "audit_key_ok": 0, "audit_unclear": 0, "audit_unavailable": 0}
     for record in rounds.game_rounds(ws):
         for q in record["questions"]:
-            if q["label"] != "wrong":
+            if q["label"] not in ("wrong", "asker_won"):
                 continue
             rnd, asker = record["round"], q["asker"]
             shared = read_json(rounds.shared_file(ws, rnd, asker)) or {}
             sealed = read_json(rounds.sealed_file(ws, rnd, asker)) or {}
-            prompt = cards.audit_prompt(shared, sealed.get("key", ""), sealed.get("why", ""), q.get("letter"), settings["answer_mode"] == "many")
+            if settings["answer_mode"] == "program":
+                prompt = cards.audit_program_prompt(shared, sealed.get("program", ""), sealed.get("key", ""), q.get("letter"))
+            else:
+                prompt = cards.audit_prompt(shared, sealed.get("key", ""), sealed.get("why", ""), q.get("letter"), settings["answer_mode"] == "many")
             got = model.reply(ws, "judge", f"audit:{rnd}:{asker}", cards.SYSTEM_JUDGE, prompt)
             usage["seconds"] = round(usage["seconds"] + got["seconds"], 2)
             usage["audits"] += 1

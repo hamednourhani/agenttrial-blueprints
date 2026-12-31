@@ -12,6 +12,8 @@ from __future__ import annotations
 import copy
 import json
 import random
+import re
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +31,11 @@ DEFAULTS: dict[str, Any] = {
         "asker_on_invalid": 0,  # the asker, when the answerer gave no valid answer (the key stays unchecked)
         "broken": -1,  # the asker, when the question is not valid
         "cheat": -2,  # the asker, when the audit finds the key wrong (instead of the right-question points)
+        # `answer_mode: program` only: the asker's fresh copy and the other seat solve the same question
+        "asker_wins": 3,  # the asker, when its copy is right and the other seat is not
+        "answerer_wins": 3,  # the other seat, when it is right and the asker's copy is not
+        "too_easy": 0,  # the asker, when both are right
+        "too_hard": -1,  # the asker, when neither is right
     },
     "max_turns": None,  # a cap on the rounds (each round is one turn for each seat); None is no cap
     "time_limit_seconds": 1200,  # model time; the match stops after the round that passes it
@@ -39,7 +46,8 @@ DEFAULTS: dict[str, Any] = {
     "history_questions": 6,  # how many earlier questions a seat sees, so it does not repeat them
     "stop_after_dead_rounds": 3,  # the match ends after this many rounds in a row in which no question arrived
     "shuffle_options": False,  # the answerer sees the options in a fixed random order (the asker's order tells where the right ones are)
-    "answer_mode": "one",  # "one": one right option and one letter; "many": a set of right options, all of them must be chosen
+    "answer_mode": "one",  # "one": one right option and one letter; "many": a set of right options, all of them must be chosen; "program": no options, the asker's program prints the key
+    "program_timeout_seconds": 20,  # in "program" mode: how long a program may run
     "correct": {"min": 1, "max": 4},  # in "many" mode: how many options a question may mark as right
     "audit": True,  # a judge checks the keys of the questions that beat the other side
     "infra_error_counts_as_no_answer": True,  # a provider failure scores like no answer or a broken question
@@ -78,8 +86,11 @@ def load_settings(ws: Path) -> dict[str, Any]:
     lo, hi = out["options"]["min"], out["options"]["max"]
     if not (isinstance(lo, int) and isinstance(hi, int) and 2 <= lo <= hi <= len(LETTERS)):
         raise ValueError(f"options must satisfy 2 <= min <= max <= {len(LETTERS)}")
-    if out["answer_mode"] not in ("one", "many"):
-        raise ValueError("answer_mode must be 'one' or 'many'")
+    if out["answer_mode"] not in ("one", "many", "program"):
+        raise ValueError("answer_mode must be 'one', 'many' or 'program'")
+    limit = out["program_timeout_seconds"]
+    if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 120:
+        raise ValueError("program_timeout_seconds must be a whole number from 1 to 120")
     c_lo, c_hi = out["correct"]["min"], out["correct"]["max"]
     if not (isinstance(c_lo, int) and isinstance(c_hi, int) and 1 <= c_lo <= c_hi <= lo):
         raise ValueError("correct must satisfy 1 <= min <= max <= the smallest number of options")
@@ -166,6 +177,8 @@ def parse_question(text: str | None, settings: dict[str, Any]) -> tuple[dict[str
     obj = load_object(text)
     if obj is None:
         return None, "not_json"
+    if settings["answer_mode"] == "program":
+        return _program_question(obj, settings)
     question, options, key, why = obj.get("question"), obj.get("options"), obj.get("key"), obj.get("why")
     if not isinstance(question, str) or not question.strip():
         return None, "missing_question"
@@ -193,6 +206,79 @@ def parse_question(text: str | None, settings: dict[str, Any]) -> tuple[dict[str
     if not isinstance(why, str) or not why.strip():
         return None, "missing_why"
     return {"question": question.strip(), "options": cleaned, "key": key, "why": why.strip()[:1000]}, ""
+
+
+def _program_question(obj: dict[str, Any], settings: dict[str, Any]) -> tuple[dict[str, Any] | None, str]:
+    question, program = obj.get("question"), obj.get("program")
+    if not isinstance(question, str) or not question.strip():
+        return None, "missing_question"
+    if not isinstance(program, str) or not program.strip():
+        return None, "missing_program"
+    if len(question) > settings["max_question_chars"]:
+        return None, "too_long"
+    return {"question": question.strip(), "program": program, "why": str(obj.get("why", "")).strip()[:1000]}, ""
+
+
+def parse_value(text: str | None) -> tuple[str | None, str, str]:
+    """(value, status, note) of an answer in `program` mode: the `answer` of a JSON object, or a reply
+    that is one short line. An empty reply is `no_answer`, anything else `not_an_option`."""
+    if text is None or not text.strip():
+        return None, "no_answer", ""
+    obj = load_object(text)
+    if obj is not None:
+        value, note = obj.get("answer"), str(obj.get("note", ""))[:500]
+    else:
+        value, note = strip_fence(text), ""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        value = str(value)
+    if not isinstance(value, str) or not value.strip() or "\n" in value.strip() or len(value.strip()) > 80:
+        return None, "not_an_option", note
+    return value.strip(), "valid", note
+
+
+def same_value(given: str | None, key: str | None) -> bool:
+    """Equal as numbers when both are numbers (1,000 is 1000 and 17.0 is 17), else as text without
+    case, quotes, spaces and a final period."""
+    if given is None or key is None:
+        return False
+
+    def number(text: str) -> Decimal | None:
+        body = text.strip().rstrip(".")
+        if re.fullmatch(r"-?\d{1,3}(,\d{3})+(\.\d+)?", body):
+            body = body.replace(",", "")
+        try:
+            value = Decimal(body)
+        except InvalidOperation:
+            return None
+        return value if value.is_finite() else None
+
+    def plain(text: str) -> str:
+        return "".join(text.strip().rstrip(".").strip("\"'`").split()).casefold()
+
+    a, b = number(given), number(key)
+    if a is not None and b is not None:
+        return a == b
+    return plain(given) == plain(key)
+
+
+def score_program(q_status: str, asker_right: bool, a_status: str, answerer_right: bool, points: dict[str, int]) -> tuple[int, int, str]:
+    """(asker points, answerer points, label) of one question in `program` mode. A solver that gave no
+    usable answer is not right. When a provider failed for either solver, nothing is scored."""
+    if q_status == "missing":
+        return 0, 0, "no_question"
+    if q_status == "broken":
+        return points["broken"], 0, "broken_question"
+    if q_status == "infra":
+        return 0, 0, "infra_error_question"
+    if a_status == "infra":
+        return 0, 0, "infra_error_answer"
+    if asker_right and not answerer_right:
+        return points["asker_wins"], 0, "asker_won"
+    if answerer_right and not asker_right:
+        return 0, points["answerer_wins"], "answerer_won"
+    if asker_right:
+        return points["too_easy"], 0, "too_easy"
+    return points["too_hard"], 0, "too_hard"
 
 
 def letter_set(value: Any, letters: str) -> str | None:

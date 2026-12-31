@@ -48,6 +48,8 @@ def one_question(ws: Path, rnd: int, asker: int, settings: dict[str, Any]) -> di
         q_status = "valid"
     else:
         q_status = "infra" if sealed.get("reason") == "infra_error" else "broken"
+    if settings["answer_mode"] == "program":
+        return program_question(ws, rnd, asker, settings, shared, sealed, answer, q_status)
     if answer is None:
         a_status = "missing"
     elif answer.get("status") == "valid":
@@ -61,6 +63,26 @@ def one_question(ws: Path, rnd: int, asker: int, settings: dict[str, Any]) -> di
         "asker": asker, "answerer": game.other(asker), "q_status": q_status, "a_status": a_status,
         "label": label, "asker_points": asker_pts, "answerer_points": answerer_pts,
         "key": sealed.get("key"), "letter": (answer or {}).get("letter"), "reason": sealed.get("reason", ""),
+        "played_ask": shared is not None, "played_answer": answer is not None,
+    }
+
+
+def program_question(ws: Path, rnd: int, asker: int, settings: dict[str, Any], shared: dict[str, Any] | None,
+                     sealed: dict[str, Any], answer: dict[str, Any] | None, q_status: str) -> dict[str, Any]:
+    """The record of one question in `program` mode: the key is what the program printed."""
+    key = sealed.get("key")
+    reason = sealed.get("reason", "")
+    if q_status == "valid" and key is None:
+        q_status, reason = "broken", sealed.get("key_reason") or "no_key"
+    own = (answer or {}).get("self") or {}
+    a_status = str((answer or {}).get("status", "missing"))
+    asker_right = own.get("status") == "valid" and game.same_value(own.get("letter"), key)
+    answerer_right = a_status == "valid" and game.same_value((answer or {}).get("letter"), key)
+    asker_pts, answerer_pts, label = game.score_program(q_status, asker_right, a_status, answerer_right, settings["points"])
+    return {
+        "asker": asker, "answerer": game.other(asker), "q_status": q_status, "a_status": a_status,
+        "label": label, "asker_points": asker_pts, "answerer_points": answerer_pts,
+        "key": key, "letter": (answer or {}).get("letter"), "self_letter": own.get("letter"), "reason": reason,
         "played_ask": shared is not None, "played_answer": answer is not None,
     }
 

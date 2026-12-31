@@ -52,7 +52,10 @@ def main() -> None:
     shared: dict[str, Any] = {"round": rnd, "seat": seat, "template": template_name, "valid": question is not None}
     sealed: dict[str, Any] = {**shared, "reason": reason, "raw": (got["text"] or "")[:6000],
                               "finish_reason": got["finish_reason"], "served_model": got["served_model"]}
-    if question is not None:
+    if question is not None and settings["answer_mode"] == "program":
+        shared.update(question=question["question"])
+        sealed.update(program=question["program"], why=question["why"], key=None)  # the keys stage runs the program
+    elif question is not None:
         shared.update(question=question["question"], options=question["options"])
         sealed.update(key=question["key"], why=question["why"])
     write_json(rounds.shared_file(ws, rnd, seat), shared)

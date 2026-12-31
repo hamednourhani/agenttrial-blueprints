@@ -251,3 +251,23 @@ agenttrial report --runs-root ~/runs --experiment try-01
 - **Other rules:** change `settings/game.json`: the points, the turns, the time, the number of options.
 - **Other models:** one arm per duel; any OpenAI-compatible endpoint.
 - **Another shape:** copy this folder, give it a new `name` in `blueprint.yaml`, and change a stage or the flow (a third seat, a free-text answer checked by the judge, a time limit per move). The tool knows none of the stage names.
+
+## Program mode (`answer_mode: program`)
+
+The asker writes a puzzle and a Python program; what the program prints is the key. Two solvers get the same puzzle text and nothing else: the other seat, and a fresh copy of the asker that has not seen the program. So a question only pays when a model like the asker can solve it by thought and the other model cannot, and the asker does not have to solve it in its head to know the key.
+
+```text
+ask -> answer (other seat + copy of the asker) -> ... -> keys (run the programs) -> referee
+```
+
+| Asker's copy | Other seat | Points (setting) |
+| --- | --- | --- |
+| right | not right | asker +3 (`asker_wins`) |
+| not right | right | other seat +3 (`answerer_wins`) |
+| right | right | 0 (`too_easy`) |
+| not right | not right | asker -1 (`too_hard`) |
+
+A question or a program that does not work costs the asker the `broken` points. A provider failure for either solver scores nothing. When the asker wins, the judge checks that the program computes what the text asks, and a `key_wrong` verdict gives the asker the `cheat` points.
+
+**Running a model's program.** The `keys` stage has no network and no API key. The program may import only a short list of pure modules, is refused when it names files or interpreter internals, runs isolated with limits on time and memory and an audit hook against files, processes and sockets, and must print the same value twice. This is defence in depth, not a proof: keep the stage in its container. `program_timeout_seconds` (default 20) limits a run.
+

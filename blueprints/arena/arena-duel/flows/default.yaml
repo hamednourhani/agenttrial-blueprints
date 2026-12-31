@@ -18,6 +18,9 @@ spec:
           - stage: answer_first
             read: [task.md, prompts, settings, shared, state]
             write: [answers]
+          - stage: keys
+            read: [settings, shared, sealed]
+            write: [sealed]
           - stage: referee
             read: [settings, shared, sealed, answers]
             write: [game, state]

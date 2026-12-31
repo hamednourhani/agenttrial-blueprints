@@ -24,6 +24,18 @@ import rounds
 from common import current_round, jsonable, load_state, read_json, round_name, workspace, write_json, write_result
 
 
+def solve(ws: Any, seat: int, stub_key: str, prompt: str, out: dict[str, Any]) -> tuple[Any, dict[str, Any]]:
+    """One model's answer in `program` mode, written into `out`; returns (served model, usage)."""
+    got = model.reply(ws, str(seat), stub_key, cards.SYSTEM_SOLVE, prompt)
+    out["reply"] = (got["text"] or "")[:2000]
+    out["finish_reason"] = got["finish_reason"]
+    if got["ok"]:
+        out["letter"], out["status"], out["note"] = game.parse_value(got["text"])
+    else:
+        out["letter"], out["status"], out["note"] = None, "infra", ""
+    return got["served_model"], {"seconds": round(got["seconds"], 2), **got["usage"]}
+
+
 def main() -> None:
     ws = workspace()
     try:
@@ -42,6 +54,17 @@ def main() -> None:
     served = None
     if not asked.get("valid"):
         out["status"] = "skipped"  # nothing to answer: the question is missing or broken
+    elif settings["answer_mode"] == "program":
+        # the same prompt, without a state card, for the other seat and for a fresh copy of the asker
+        prompt = cards.solve_prompt(asked)
+        served, usage = solve(ws, seat, f"{rnd}:{seat}:answer", prompt, out)
+        own: dict[str, Any] = {}
+        _, own_usage = solve(ws, asker, f"{rnd}:{asker}:self", prompt, own)
+        out["self"] = own
+        if own["status"] == "infra":
+            out["status"] = "infra"
+        for name, value in own_usage.items():
+            usage[name] = round(usage.get(name, 0) + value, 6)
     else:
         shown = asked
         order = list(range(len(asked["options"])))

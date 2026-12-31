@@ -4,7 +4,7 @@ name: answer_first
 title: Answer (the seat that asked first answers the question of the seat that asked second)
 spec:
   environment: arena-image
-  timeout_seconds: 900
+  timeout_seconds: 2400
   run:
     command: [python, /opt/stage/answer.py]
     env:
