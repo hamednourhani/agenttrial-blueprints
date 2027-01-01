@@ -3,7 +3,7 @@ version: v2
 name: example-arena-duel
 spec:
   blueprint: arena-duel
-  description: One tiny match of three rounds on three templates, with a stub arm that walks through every way a question can score (right, wrong, not an option, no answer, broken question, a key that is wrong on purpose)
+  description: One tiny match of three rounds on three templates, with a stub arm that walks through every way a puzzle can score (only the copy solves it, only the other seat, both, neither, a program that is refused, a key that is wrong on purpose)
   tasks:
   - id: match_01
     file: tasks/match_01.md

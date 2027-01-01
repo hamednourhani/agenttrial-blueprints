@@ -1,7 +1,7 @@
 kind: Stage
 version: v1
 name: audit
-title: Audit (a judge model checks the key of every question that beat the other side)
+title: Audit (a judge model checks the program of every puzzle that beat the other side)
 spec:
   environment: arena-image
   timeout_seconds: 1800

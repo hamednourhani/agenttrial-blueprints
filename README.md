@@ -22,9 +22,9 @@ A **blueprint** is the machinery of one kind of experiment: the flow (which stag
 | coding | [`longitudinal/java-dev-one-gate`](blueprints/longitudinal/java-dev-one-gate/) | A model builds a Java (Gradle) program task by task; one gate re-runs the hidden scenarios of every task so far. |
 | coding | [`longitudinal/typescript-dev-one-gate`](blueprints/longitudinal/typescript-dev-one-gate/) | A model builds a TypeScript program task by task; one gate re-runs the hidden scenarios of every task so far. |
 | bench | [`bench/bench-answer-score`](blueprints/bench/bench-answer-score/) | One model answer per case, scored against a hidden key (`location`, `contains`, `choice`). One arm per model. The use case (bugs, security, triage) is the suite. Suites and example runs are listed in its README. |
-| arena | [`arena/arena-duel`](blueprints/arena/arena-duel/) | Two models duel in rounds: each sets the other a challenge (a multiple-choice question, or a puzzle whose key comes from a program it writes) and solves the other's. A referee that uses no model scores every round and a judge checks the keys at the end. Points, turns, time and the topics are settings of the suite; one arm per duel, so a championship is one arm per pair. [Flow diagram](blueprints/arena/arena-duel/README.md#the-flow). |
+| arena | [`arena/arena-duel`](blueprints/arena/arena-duel/) | Two models duel with puzzles: each writes a puzzle and a program that computes its answer, and solves the other's. A referee that uses no model scores every round and a judge checks the programs at the end. Points, turns, time and the topics are settings of the suite; one arm per duel, so a championship is one arm per pair. [Flow diagram](blueprints/arena/arena-duel/README.md#the-flow). |
 
-**Coding blueprints** (`blueprints/longitudinal/`) build a program task by task, with a hidden gate after each task. **Bench blueprints** (`blueprints/bench/`) are not coding runs: a model answers fixed cases and a scorer compares the answers with a hidden key. **Arena blueprints** (`blueprints/arena/`) put models against each other: they set each other questions or puzzles, a referee scores, and the match ends by turns or time. All three families run on the same tool; only the stages differ.
+**Coding blueprints** (`blueprints/longitudinal/`) build a program task by task, with a hidden gate after each task. **Bench blueprints** (`blueprints/bench/`) are not coding runs: a model answers fixed cases and a scorer compares the answers with a hidden key. **Arena blueprints** (`blueprints/arena/`) put models against each other: they set each other puzzles, a referee scores, and the match ends by turns or time. All three families run on the same tool; only the stages differ.
 
 The `*-dev-one-gate` blueprints, one per language, share one flow (the judge blueprint adds one stage before the gate): the agent and a build check ("smoke") repeat on their own up to 4 times, then the gate runs, and the whole group repeats up to 10 times until the gate passes. Metrics run once per task.
 
@@ -93,7 +93,7 @@ agenttrial run --runs-root ~/runs --experiment try-01 --arm stub --yes
 | `longitudinal` | `python-dev-one-gate`, `go-dev-one-gate`, `typescript-dev-one-gate`, `java-dev-one-gate` | tasks built one after another, the gate passing, the report columns |
 | `longitudinal` | `python-dev-judge-gate` | the same, plus the judge stage (it records `available: false` without a model) |
 | `bench` | `bench-answer-score` | three cases scored as caught, false alarm and correct |
-| `arena` | `arena-duel` | a three-round match that shows every way a question can score, ends with a winner and a cheat found by the audit |
+| `arena` | `arena-duel` | a three-round match that shows every way a puzzle can score, ends with a winner and a cheat found by the audit |
 
 `scripts/check-containers.sh` does this for all of them in real containers and checks the reports; `scripts/check-containers.sh arena-duel` does it for one.
 

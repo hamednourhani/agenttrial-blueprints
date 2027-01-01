@@ -1,7 +1,7 @@
 kind: Stage
 version: v1
 name: ask_first
-title: Ask (the seat that asks first this round writes a question and its hidden key)
+title: Ask (the seat that asks first this round writes a puzzle and its hidden program)
 spec:
   environment: arena-image
   timeout_seconds: 1500

@@ -1,7 +1,6 @@
 """Referee stage: scores one round and decides whether the match goes on. It uses no model.
 
-It reads the questions, the hidden keys and the answers of the round, compares each letter with its
-key, gives the points the settings name, and writes the record of the round (`game/`, keys included)
+It reads the puzzles, the keys the programs printed and the answers of the round, compares them, gives the points the settings name, and writes the record of the round (`game/`, keys included)
 and what the players may know (`state/state.json`: score, time used, how the round went; never a key).
 
 The stage reports `fail` while the match goes on, and `pass` when it is over: the runner repeats the
@@ -39,6 +38,7 @@ def stage_seconds(stage: str) -> float:
 
 
 def one_question(ws: Path, rnd: int, asker: int, settings: dict[str, Any]) -> dict[str, Any]:
+    """The record of one puzzle: the key is what the program printed."""
     shared = read_json(rounds.shared_file(ws, rnd, asker))
     sealed = read_json(rounds.sealed_file(ws, rnd, asker)) or {}
     answer = read_json(rounds.answer_file(ws, rnd, asker))
@@ -48,28 +48,6 @@ def one_question(ws: Path, rnd: int, asker: int, settings: dict[str, Any]) -> di
         q_status = "valid"
     else:
         q_status = "infra" if sealed.get("reason") == "infra_error" else "broken"
-    if settings["answer_mode"] == "program":
-        return program_question(ws, rnd, asker, settings, shared, sealed, answer, q_status)
-    if answer is None:
-        a_status = "missing"
-    elif answer.get("status") == "valid":
-        a_status = "right" if answer.get("letter") == sealed.get("key") else "wrong"
-    else:
-        a_status = str(answer.get("status", "missing"))
-    asker_pts, answerer_pts, label = game.score_question(
-        q_status, a_status, settings["points"], settings["infra_error_counts_as_no_answer"]
-    )
-    return {
-        "asker": asker, "answerer": game.other(asker), "q_status": q_status, "a_status": a_status,
-        "label": label, "asker_points": asker_pts, "answerer_points": answerer_pts,
-        "key": sealed.get("key"), "letter": (answer or {}).get("letter"), "reason": sealed.get("reason", ""),
-        "played_ask": shared is not None, "played_answer": answer is not None,
-    }
-
-
-def program_question(ws: Path, rnd: int, asker: int, settings: dict[str, Any], shared: dict[str, Any] | None,
-                     sealed: dict[str, Any], answer: dict[str, Any] | None, q_status: str) -> dict[str, Any]:
-    """The record of one question in `program` mode: the key is what the program printed."""
     key = sealed.get("key")
     reason = sealed.get("reason", "")
     if q_status == "valid" and key is None:
@@ -126,7 +104,6 @@ def main() -> None:
     write_json(rounds.game_file(ws, rnd), record)
     write_json(ws / "state" / "state.json", {
         "rounds_done": rnd, "points": totals, "seconds": total_seconds, "over": over,
-        "record": rounds.question_record([*before, record]),
         "last": {"round": rnd, "questions": [
             {k: q[k] for k in ("asker", "answerer", "label", "asker_points", "answerer_points")} for q in questions]},
     })

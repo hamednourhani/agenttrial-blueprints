@@ -2,7 +2,7 @@ kind: Treatment
 version: v6
 name: stub
 spec:
-  description: "No model: every ask, answer and audit replays a canned reply from stub/script.json. Free. The script plays three rounds that show every way a question can score."
+  description: "No model: every ask, answer and audit replays a canned reply from stub/script.json. Free. The script plays three rounds that show every way a puzzle can score."
   stages:
     ask_first:
       run:

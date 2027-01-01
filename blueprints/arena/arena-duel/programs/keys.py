@@ -1,11 +1,10 @@
-"""Keys stage: in `answer_mode: program` the key of a question is what the asker's program prints.
+"""Keys stage: the key of a puzzle is what the asker's program prints.
 
 The programs of the round are run (see `sandbox.py`) and each value is stored as the key in
 `sealed/`. The stage has no network and no API key. A program that is refused, fails, takes too long
 or prints no value leaves the question without a key, and the referee scores it as a broken question.
 Every sealed file is read before any program runs and written back afterwards, so a program cannot
-change what another one left. In the other modes the key comes with the question and the stage does
-nothing. It always reports `pass`: a stage that does not pass would send the round back to its start.
+change what another one left. It always reports `pass`: a stage that does not pass would send the round back to its start.
 """
 
 from __future__ import annotations
@@ -23,9 +22,6 @@ def main() -> None:
         rnd = current_round()
     except (ValueError, KeyError) as exc:
         write_result("error", f"cannot start: {str(exc)[:300]}")
-        return
-    if settings["answer_mode"] != "program":
-        write_result("pass", f"{round_name(rnd)}: the keys came with the questions, nothing to run")
         return
     sealed = {seat: read_json(rounds.sealed_file(ws, rnd, seat)) for seat in (1, 2)}
     outcome: dict[str, str] = {}

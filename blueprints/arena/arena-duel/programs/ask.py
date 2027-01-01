@@ -1,8 +1,8 @@
-"""Ask stage: one seat writes a multiple-choice question for the template of this round.
+"""Ask stage: one seat writes a puzzle and its program for the template of this round.
 
 The model sees the rules, the state card, the template and the earlier questions; it never sees a
-key. The question (text and options) goes to `shared/`, where the other seat can read it; the key and
-the reason go to `sealed/`, which no answering stage can read. A reply that is not a valid question
+key. The puzzle text goes to `shared/`, where the solvers can read it; the program and the reason go
+to `sealed/`, which no answering stage can read. A reply that is not a usable puzzle
 is recorded as it is (with its reason) and scored by the referee; it does not stop the match.
 
 WHO is `first` or `second`: which question of the round this stage writes. The seat that plays that
@@ -52,12 +52,9 @@ def main() -> None:
     shared: dict[str, Any] = {"round": rnd, "seat": seat, "template": template_name, "valid": question is not None}
     sealed: dict[str, Any] = {**shared, "reason": reason, "raw": (got["text"] or "")[:6000],
                               "finish_reason": got["finish_reason"], "served_model": got["served_model"]}
-    if question is not None and settings["answer_mode"] == "program":
+    if question is not None:
         shared.update(question=question["question"])
         sealed.update(program=question["program"], why=question["why"], key=None)  # the keys stage runs the program
-    elif question is not None:
-        shared.update(question=question["question"], options=question["options"])
-        sealed.update(key=question["key"], why=question["why"])
     write_json(rounds.shared_file(ws, rnd, seat), shared)
     write_json(rounds.sealed_file(ws, rnd, seat), sealed)
     usage = {"seconds": round(got["seconds"], 2), **got["usage"]}

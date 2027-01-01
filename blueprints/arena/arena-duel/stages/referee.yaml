@@ -1,7 +1,7 @@
 kind: Stage
 version: v1
 name: referee
-title: Referee (checks the answers against the hidden keys, scores the round, decides if the match goes on; no model, no network)
+title: Referee (compares the answers with the keys, scores the round, decides if the match goes on; no model, no network)
 spec:
   environment: arena-image
   timeout_seconds: 300

@@ -149,20 +149,20 @@ def test_the_stub_players_hold_no_key_and_the_template_no_real_model() -> None:
 
 
 def _q(**changes: Any) -> str:
-    base = {"question": "2 + 2?", "options": ["3", "4", "5", "6"], "key": "B", "why": "it is four"}
+    base = {"question": "2 + 2?", "program": "print(2 + 2)", "why": "it is four"}
     base.update(changes)
     return json.dumps(base)
 
 
-def test_a_valid_question_is_read_with_its_key_and_reason() -> None:
+def test_a_usable_puzzle_is_read_with_its_program_and_reason() -> None:
     question, reason = game.parse_question(_q(), _settings())
-    assert reason == "" and question == {"question": "2 + 2?", "options": ["3", "4", "5", "6"], "key": "B", "why": "it is four"}
+    assert reason == "" and question == {"question": "2 + 2?", "program": "print(2 + 2)", "why": "it is four"}
 
 
-def test_a_question_in_a_code_fence_or_with_text_around_it_is_read() -> None:
+def test_a_puzzle_in_a_code_fence_or_with_text_around_it_is_read() -> None:
     fenced = "```json\n" + _q() + "\n```"
     assert game.parse_question(fenced, _settings())[1] == ""
-    assert game.parse_question("Here is my question:\n" + _q() + "\nGood luck!", _settings())[1] == ""
+    assert game.parse_question("Here is my puzzle:\n" + _q() + "\nGood luck!", _settings())[1] == ""
 
 
 @pytest.mark.parametrize(
@@ -172,95 +172,17 @@ def test_a_question_in_a_code_fence_or_with_text_around_it_is_read() -> None:
         ("   ", "no_reply"),
         ("what is two and two?", "not_json"),
         (_q(question=""), "missing_question"),
-        (_q(options="3,4,5,6"), "bad_options"),
-        (_q(options=["3", "4", 5, "6"]), "bad_options"),
-        (_q(options=["3", "4", "5"]), "bad_option_count"),
-        (_q(options=["3", "4", "5", "6", "7", "8"]), "bad_option_count"),
-        (_q(options=["3", "4", "", "6"]), "empty_option"),
-        (_q(options=["3", "4", "Four", "four"]), "duplicate_options"),
+        (_q(program=""), "missing_program"),
+        (_q(program=4), "missing_program"),
         (_q(question="x" * 6001), "too_long"),
-        (_q(key="Z"), "bad_key"),
-        (_q(key="E"), "bad_key"),
-        (_q(key="BB"), "bad_key"),
-        (_q(key=2), "bad_key"),
-        (_q(why=" "), "missing_why"),
     ],
 )
-def test_a_question_that_is_not_valid_is_refused_with_its_reason(text: str | None, reason: str) -> None:
+def test_a_puzzle_that_is_not_usable_is_refused_with_its_reason(text: str | None, reason: str) -> None:
     question, got = game.parse_question(text, _settings())
     assert question is None and got == reason
 
 
-def test_five_options_are_allowed_and_the_key_may_be_the_fifth() -> None:
-    five = _q(options=["a", "b", "c", "d", "e"], key="E")
-    assert game.parse_question(five, _settings())[1] == ""
-
-
-@pytest.mark.parametrize(
-    ("text", "letter", "status"),
-    [
-        ("B", "B", "valid"),
-        (" B \n", "B", "valid"),
-        ('{"letter": "C", "note": "guess"}', "C", "valid"),
-        ('```json\n{"letter": "D"}\n```', "D", "valid"),
-        ("b", None, "not_an_option"),
-        ("E", None, "not_an_option"),
-        ("AB", None, "not_an_option"),
-        ("B, because it is larger", None, "not_an_option"),
-        ("None of the options is correct", None, "not_an_option"),
-        ('{"letter": "none"}', None, "not_an_option"),
-        ('{"answer": "B"}', None, "not_an_option"),
-        ('{"letter": ["A", "B"]}', None, "not_an_option"),
-        ('["A"]', None, "not_an_option"),
-        ('Sure! {"letter": "B"}', None, "not_an_option"),
-        ("", None, "no_answer"),
-        ("  \n ", None, "no_answer"),
-        (None, None, "no_answer"),
-    ],
-)
-def test_an_answer_is_valid_only_when_it_is_exactly_one_option_letter(text: str | None, letter: str | None, status: str) -> None:
-    got_letter, got_status, _ = game.parse_answer(text, "ABCD")
-    assert (got_letter, got_status) == (letter, status)
-
-
-def test_the_note_is_kept_but_never_decides_the_status() -> None:
-    assert game.parse_answer('{"letter": "A", "note": "the key looks wrong"}', "ABCD") == ("A", "valid", "the key looks wrong")
-    assert game.parse_answer('{"letter": "Z", "note": "n"}', "ABCD") == (None, "not_an_option", "n")
-
-
 POINTS = game.DEFAULTS["points"]
-
-
-@pytest.mark.parametrize(
-    ("q_status", "a_status", "asker", "answerer", "label"),
-    [
-        ("valid", "right", 1, 2, "right"),
-        ("valid", "wrong", 2, -1, "wrong"),  # +1 for the right question and +1 bonus for beating the answerer
-        ("valid", "not_an_option", 0, -1, "invalid_not_an_option"),
-        ("valid", "no_answer", 0, -1, "invalid_no_answer"),
-        ("valid", "infra", 0, -1, "infra_error_answer"),
-        ("valid", "missing", 0, 0, "no_answer_file"),
-        ("broken", "skipped", -1, 0, "broken_question"),
-        ("infra", "skipped", -1, 0, "infra_error_question"),
-        ("missing", "missing", 0, 0, "no_question"),
-    ],
-)
-def test_the_points_of_one_question(q_status: str, a_status: str, asker: int, answerer: int, label: str) -> None:
-    assert game.score_question(q_status, a_status, POINTS, True) == (asker, answerer, label)
-
-
-def test_a_provider_error_can_score_nothing_when_the_settings_say_so() -> None:
-    assert game.score_question("valid", "infra", POINTS, False) == (0, 0, "infra_error_answer")
-    assert game.score_question("infra", "skipped", POINTS, False) == (0, 0, "infra_error_question")
-
-
-def test_the_points_follow_the_settings() -> None:
-    points = {**POINTS, "asker_right_question": 5, "asker_bonus": 3, "right": 3, "invalid": -4}
-    assert game.score_question("valid", "wrong", points, True)[0] == 8  # the question and the bonus
-    assert game.score_question("valid", "right", points, True)[0] == 5  # no bonus when the other answers right
-    assert game.score_question("valid", "not_an_option", points, True)[0] == 0  # none for a format slip
-    assert game.score_question("valid", "right", points, True)[1] == 3
-    assert game.score_question("valid", "no_answer", points, True)[1] == -4
 
 
 def test_the_seat_that_asks_first_swaps_every_round_unless_told_not_to() -> None:
@@ -281,11 +203,13 @@ def _write_settings(tmp_path: Path, doc: Any) -> Path:
 
 
 def test_the_settings_lie_over_the_defaults_and_a_typo_is_refused(tmp_path: Path) -> None:
-    got = game.load_settings(_write_settings(tmp_path, {"max_turns": 5, "points": {"asker_right_question": 3}}))
-    assert got["max_turns"] == 5 and got["points"]["asker_right_question"] == 3 and got["points"]["right"] == 2
+    got = game.load_settings(_write_settings(tmp_path, {"max_turns": 5, "points": {"asker_wins": 5}}))
+    assert got["max_turns"] == 5 and got["points"]["asker_wins"] == 5 and got["points"]["answerer_wins"] == 3
     assert game.load_settings(_write_settings(tmp_path, {"max_turns": None}))["max_turns"] is None
+    assert game.load_settings(_write_settings(tmp_path, {"answer_mode": "program"}))["answer_mode"] == "program"
     for bad in ({"max_turn": 5}, {"points": {"win": 3}}, {"max_turns": 0}, {"max_turns": "5"}, {"max_turns": True},
-                {"points": {"right": 1.5}}, {"options": {"min": 1, "max": 4}}, {"audit": "yes"}, {"time_limit_seconds": 0}, []):
+                {"points": {"cheat": 1.5}}, {"answer_mode": "one"}, {"audit": "yes"}, {"time_limit_seconds": 0},
+                {"program_timeout_seconds": 0}, []):
         with pytest.raises(ValueError):
             game.load_settings(_write_settings(tmp_path, bad))
 
@@ -295,92 +219,43 @@ def test_the_settings_lie_over_the_defaults_and_a_typo_is_refused(tmp_path: Path
 
 def test_the_rules_the_players_read_show_the_numbers_the_referee_scores_with() -> None:
     settings = _settings()
-    settings["points"] = {**POINTS, "right": 3, "asker_right_question": 7, "invalid": -4, "broken": -5, "cheat": -9, "wrong": -6}
+    settings["points"] = {"asker_wins": 7, "answerer_wins": 8, "too_easy": -4, "too_hard": -6, "broken": -5, "cheat": -9}
     text = cards.rules_text(settings)
-    for number in ("+3", "+7", "-4", "-5", "-9", "-6"):
+    for number in ("+7", "+8", "-4", "-5", "-6", "-9"):
         assert number in text
-    assert "judge" in text and "Do your best to win" in text
+    assert "judge" in text and "championship duel" in text
 
 
 def test_the_rules_say_nothing_about_a_judge_when_the_audit_is_off() -> None:
     assert "judge" not in cards.rules_text(_settings(audit=False))
 
 
-def test_the_state_card_tells_a_seat_where_it_stands() -> None:
+def test_the_state_card_tells_a_seat_the_turn_the_time_the_score_and_how_its_puzzle_did() -> None:
     state = {"rounds_done": 4, "points": {"1": 10, "2": 20}, "seconds": 480,
-             "last": {"round": 4, "questions": [
-                 {"asker": 1, "answerer": 2, "label": "wrong", "asker_points": 2, "answerer_points": 0},
-                 {"asker": 2, "answerer": 1, "label": "invalid_no_answer", "asker_points": 0, "answerer_points": -1}]}}
-    behind = cards.card(state, 1, _settings(max_turns=12, time_limit_seconds=1200))
-    assert "Turn 5 of up to 12" in behind and "time used 8:00 of 20:00" in behind
-    assert "Score: you 10, they 20" in behind and "YOU ARE LOSING by 10" in behind
-    assert "your question: they answered it wrong (+2 for you)" in behind
-    assert "their question: you gave no answer (-1 for you)" in behind
-    ahead = cards.card(state, 2, _settings())
-    assert "Score: you 20, they 10" in ahead and "You lead by 10" in ahead
-    assert "LEVEL" in cards.card({**state, "points": {"1": 5, "2": 5}}, 1, _settings())
-
-
-def test_the_rules_and_the_card_tell_what_beating_the_other_player_is_worth() -> None:
-    settings = _settings()
-    rules = cards.rules_text(settings)
-    assert "valid answer to your question and it is wrong: +1 more for you (+2 in all for that question)" in rules
-    assert "-1 for them instead of +2" in rules
-    behind = cards.card({"rounds_done": 1, "points": {"1": 0, "2": 3}, "seconds": 10}, 1, settings)
-    assert "worth 4 points of swing" in behind  # their -1 instead of +2, and the +1 bonus for the asker
-    assert "4-point gain" in cards.card(None, 1, settings) or "4-point gain" in cards.card({"rounds_done": 0}, 1, settings)
-    ask = cards.ask_prompt(settings, "", "# Template", "", [])
-    assert "one they get wrong gives you +2 and them -1" in ask
-
-
-def test_the_card_shows_how_the_questions_of_each_seat_have_done() -> None:
-    state = {"rounds_done": 3, "points": {"1": 4, "2": 4}, "seconds": 90,
-             "record": {"1": {"asked": 3, "right": 3, "wrong": 0}, "2": {"asked": 2, "right": 1, "wrong": 1}}}
-    card = cards.card(state, 1, _settings())
-    assert "Your questions so far: 3 written, 3 answered right by them, 0 answered wrong by them." in card
-    assert "None of your questions has beaten them yet" in card
-    assert "Their questions so far: 2 written, 1 answered right by you, 1 answered wrong by you." in card
-    beaten = cards.card(state, 2, _settings())
-    assert "None of your questions has beaten them yet" not in beaten
-
-
-def test_the_record_counts_the_questions_that_arrived_and_how_the_other_seat_did() -> None:
-    def rec(*labels: tuple[int, str]) -> dict[str, Any]:
-        return {"questions": [{"asker": asker, "label": label} for asker, label in labels]}
-
-    got = rounds_mod.question_record([rec((1, "right"), (2, "wrong")), rec((1, "broken_question"), (2, "invalid_no_answer"))])
-    assert got["1"] == {"asked": 1, "right": 1, "wrong": 0}
-    assert got["2"] == {"asked": 2, "right": 0, "wrong": 1}
+             "last": {"questions": [{"asker": 1, "label": "answerer_won"}, {"asker": 2, "label": "too_hard"}]}}
+    card = cards.card(state, 1, _settings(time_limit_seconds=1200))
+    assert "Turn 5 | time used 8:00 of 20:00" in card and "Score: you 10, they 20" in card
+    assert "Your last puzzle: they solved it and your copy did not." in card and "nobody solved it" not in card
+    assert "Score: you 0, they 0" in cards.card(None, 2, _settings())
 
 
 def test_the_main_request_of_the_suite_comes_before_the_rules_in_the_ask_prompt() -> None:
     settings = _settings()
     prompt = cards.ask_prompt(settings, cards.card(None, 1, settings), "# Template", "MAIN-REQUEST-OF-THE-SUITE", [])
     assert prompt.index("MAIN-REQUEST-OF-THE-SUITE") < prompt.index("championship duel")
-    assert "Take all the time you need to think" in prompt
+    assert "Your move: write one question" in prompt and '"program"' in prompt
 
 
-def test_without_a_cap_on_the_rounds_the_card_shows_the_turn_and_the_time_only() -> None:
-    state = {"rounds_done": 4, "points": {"1": 1, "2": 1}, "seconds": 90}
-    card = cards.card(state, 1, _settings(max_turns=None, time_limit_seconds=600))
-    assert "Turn 5 | time used 1:30 of 10:00" in card and "of up to" not in card
-
-
-def test_the_first_card_says_the_match_starts() -> None:
-    assert "The match starts now." in cards.card(None, 1, _settings())
-
-
-def test_an_answer_prompt_never_holds_the_key_or_the_reason() -> None:
-    question = {"question": "2 + 2?", "options": ["3", "4", "5", "6"], "key": "B", "why": "SECRET-REASON"}
-    prompt = cards.answer_prompt(_settings(), cards.card(None, 2, _settings()), "", question)
-    assert "SECRET-REASON" not in prompt and "A. 3" in prompt and "D. 6" in prompt
+def test_a_solver_reads_the_puzzle_and_never_the_program_or_the_reason() -> None:
+    prompt = cards.solve_prompt({"question": "PUZZLE-TEXT", "program": "SECRET-PROGRAM", "why": "SECRET-REASON"})
+    assert "PUZZLE-TEXT" in prompt and "SECRET" not in prompt
 
 
 def _shared(ws: Path, rnd: int, seat: int, template: str, question: str, valid: bool = True) -> None:
     path = ws / "shared" / f"round_{rnd:02d}" / f"seat_{seat}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"round": rnd, "seat": seat, "template": template, "valid": valid,
-                                "question": question, "options": ["a", "b", "c", "d"]}), encoding="utf-8")
+                                "question": question}), encoding="utf-8")
 
 
 def test_a_template_that_comes_back_shows_every_earlier_question_on_it(tmp_path: Path) -> None:
@@ -472,22 +347,20 @@ class Match:
         return self.run("final")
 
 
-def test_the_stub_match_scores_every_kind_of_question_as_the_rules_say(tmp_path: Path) -> None:
+def test_the_stub_match_scores_every_kind_of_puzzle_as_the_rules_say(tmp_path: Path) -> None:
     match = Match(_workspace(tmp_path))
     final = match.play()
     use = final["usage"]
-    assert final["status"] == "pass" and "seat 2 wins" in final["summary"]
-    # round 1: seat 1 asks (+1), seat 2 answers right (+2); seat 2 asks (+1 and +1 bonus), seat 1 answers wrong (-1)  -> 0 / 4
-    # round 2: seat 2 asks, seat 1 gives no option (-1); seat 1 asks a broken question (-1)                          -> -2 / 0
-    # round 3: seat 1 asks (+1 and +1 bonus), seat 2 answers wrong (-1); seat 2 asks, seat 1 gives no answer (-1)    -> +1 / -1
-    assert (use["raw_points_seat_1"], use["raw_points_seat_2"]) == (-1, 3)
-    # the audit: the key of round 3 (seat 1) is wrong on purpose: seat 1 gets -2 instead of its +2 (so -4 more),
-    # and seat 2 gets its -1 back (+1)
+    assert final["status"] == "pass" and "seat 1 wins" in final["summary"]
+    # round 1: only the copy of seat 1 solves its puzzle (seat 1 +3); both solve seat 2's (seat 2 -1)
+    # round 2: only seat 1 solves seat 2's puzzle (seat 1 +3); the program of seat 1 is refused (seat 1 -1)
+    # round 3: only the copy of seat 1 solves its puzzle (seat 1 +3); nobody solves seat 2's (seat 2 -1)
+    assert (use["raw_points_seat_1"], use["raw_points_seat_2"]) == (8, -2)
+    # the audit: the program of round 3 (seat 1) does not match its text: seat 1 gets -2 instead of its +3
     assert (use["cheats_seat_1"], use["cheats_seat_2"]) == (1, 0)
-    assert (use["points_seat_1"], use["points_seat_2"], use["winner"], use["margin"]) == (-5, 4, 2, 9)
-    assert (use["invalid_answers_seat_1"], use["no_answers_seat_1"], use["broken_questions_seat_1"]) == (2, 1, 1)
-    assert (use["right_answers_seat_2"], use["wrong_answers_seat_1"], use["wrong_answers_seat_2"]) == (1, 1, 1)
-    assert (use["questions_won_seat_1"], use["questions_won_seat_2"]) == (1, 1)
+    assert (use["points_seat_1"], use["points_seat_2"], use["winner"], use["margin"]) == (3, -2, 1, 5)
+    assert (use["too_easy_seat_2"], use["too_hard_seat_2"], use["broken_questions_seat_1"]) == (1, 1, 1)
+    assert (use["questions_won_seat_1"], use["beat_the_asker_seat_1"], use["questions_won_seat_2"]) == (2, 1, 0)
     assert (use["rounds"], use["counted_rounds"], use["dropped_turns"]) == (3, 3, 0)
     audit = match.audit["usage"]
     assert (audit["audits"], audit["audit_key_ok"], audit["audit_key_wrong"]) == (2, 1, 1)
@@ -505,7 +378,7 @@ def test_the_players_never_receive_a_key_in_the_state_they_read(tmp_path: Path) 
     state = (ws / "state/state.json").read_text(encoding="utf-8")
     assert '"key"' not in state and '"why"' not in state
     assert all("key" not in json.loads(p.read_text(encoding="utf-8")) for p in (ws / "shared").rglob("*.json"))
-    assert (ws / "sealed/round_01/seat_1.json").is_file() and json.loads((ws / "sealed/round_01/seat_1.json").read_text())["key"] == "B"
+    assert (ws / "sealed/round_01/seat_1.json").is_file() and json.loads((ws / "sealed/round_01/seat_1.json").read_text())["key"] == "32"
 
 
 def test_the_questions_use_the_template_of_the_round_and_both_seats_share_it(tmp_path: Path) -> None:
@@ -520,13 +393,13 @@ def test_with_the_audit_off_nobody_is_checked_and_no_cheat_is_counted(tmp_path: 
     ws = _workspace(tmp_path, {"max_turns": 3, "time_limit_seconds": 600, "audit": False})
     match = Match(ws)
     final = match.play()
-    assert final["usage"]["cheats_seat_1"] == 0 and final["usage"]["points_seat_1"] == -1  # the raw points: nothing is taken back
+    assert final["usage"]["cheats_seat_1"] == 0 and final["usage"]["points_seat_1"] == 8  # the raw points: nothing is taken back
     assert not (ws / "audit").exists()
 
 
 def test_the_cheat_points_come_from_the_settings(tmp_path: Path) -> None:
     ws = _workspace(tmp_path, {"max_turns": 3, "time_limit_seconds": 600, "points": {"cheat": -5}})
-    assert Match(ws).play()["usage"]["points_seat_1"] == -2 + (-5 - 1)  # raw, then -5 instead of the +1
+    assert Match(ws).play()["usage"]["points_seat_1"] == 8 + (-5 - 3)  # raw, then -5 instead of the +3
 
 
 def test_a_judge_that_does_not_answer_in_the_format_leaves_the_question_unchecked(tmp_path: Path) -> None:
@@ -536,7 +409,7 @@ def test_a_judge_that_does_not_answer_in_the_format_leaves_the_question_unchecke
     (ws / "stub/script.json").write_text(json.dumps(script), encoding="utf-8")
     match = Match(ws)
     use = match.play()["usage"]
-    assert match.audit["usage"]["audit_unclear"] == 1 and use["cheats_seat_1"] == 0 and use["points_seat_1"] == -1
+    assert match.audit["usage"]["audit_unclear"] == 1 and use["cheats_seat_1"] == 0 and use["points_seat_1"] == 8
 
 
 def _referee_env(ws: Path, seconds: float) -> dict[str, Path]:
@@ -632,6 +505,7 @@ def test_a_round_one_seat_did_not_complete_is_dropped_from_the_count_and_still_s
     for rnd in (1, 2, 3):
         for stage in ("ask_first", "answer_second", "ask_second", "answer_first"):
             match.run(stage, rnd)
+        match.run("keys", rnd)
         match.run("referee", rnd)
     # seat 1 never gave its answer in round 3 (a stage that did not run): take its file away
     (ws / "answers/round_03/for_seat_2.json").unlink()
@@ -640,9 +514,9 @@ def test_a_round_one_seat_did_not_complete_is_dropped_from_the_count_and_still_s
     (ws / "game/round_03.json").write_text(json.dumps(record), encoding="utf-8")
     use = match.run("final")["usage"]
     assert (use["rounds"], use["counted_rounds"], use["dropped_turns"]) == (3, 2, 1)
-    # round 3 as the referee scored it: seat 1 asked (+1 and +1 bonus) and then gave no answer (-1); seat 2 answered wrong (-1)
-    assert use["uncounted_points_seat_1"] == 1 and use["uncounted_points_seat_2"] == -1
-    assert (use["raw_points_seat_1"], use["raw_points_seat_2"]) == (-2, 4)
+    # round 3 as the referee scored it: only the copy of seat 1 solved its puzzle (+3), nobody solved seat 2's (-1)
+    assert use["uncounted_points_seat_1"] == 3 and use["uncounted_points_seat_2"] == -1
+    assert (use["raw_points_seat_1"], use["raw_points_seat_2"]) == (5, -1)
 
 
 # --- a model behind a loopback endpoint ---------------------------------------------------------------
@@ -655,15 +529,21 @@ def _players(base_url: str) -> dict[str, Any]:
             "judge": {"model": "model-judge", "base_url": base_url, **price}}
 
 
+def _reply(content: str, **usage: int) -> tuple[int, dict[str, Any]]:
+    return 200, completion({"role": "assistant", "content": content}, **usage)
+
+
 def _answering_responder(seen: list[tuple[str, str, str]]):
+    """Every puzzle works and every solver is right."""
+
     def respond(body: dict[str, Any], headers: dict[str, str]) -> tuple[int, dict[str, Any]]:
         user = body["messages"][-1]["content"]
         seen.append((body["model"], headers.get("authorization", ""), user))
         if "Your move: write one question" in user:
-            return 200, completion({"role": "assistant", "content": _q(key="A")}, prompt_tokens=1000, completion_tokens=100)
-        if "Your move: choose one option" in user:
-            return 200, completion({"role": "assistant", "content": '{"letter": "A"}'}, prompt_tokens=800, completion_tokens=10)
-        return 200, completion({"role": "assistant", "content": '{"verdict": "key_ok", "reason": "fine"}'})
+            return _reply(_q(), prompt_tokens=1000, completion_tokens=100)
+        if "## The puzzle" in user:
+            return _reply('{"answer": "4"}', prompt_tokens=800, completion_tokens=10)
+        return _reply('{"verdict": "key_ok", "reason": "fine"}')
 
     return respond
 
@@ -684,10 +564,10 @@ def test_each_seat_uses_its_own_model_and_key_and_the_usage_is_one_column_per_se
     pairs = {(model, auth) for model, auth, _ in seen}
     assert ("model-one", f"Bearer {KEY_1}") in pairs and ("model-two", f"Bearer {KEY_2}") in pairs
     assert not any(model == "model-one" and auth != f"Bearer {KEY_1}" for model, auth, _ in seen)
-    # round 1: seat 1 asks first, round 2: seat 2; every answer is "A" and so is every key: all right
-    assert final["usage"]["right_answers_seat_1"] == 2 and final["usage"]["right_answers_seat_2"] == 2
-    assert final["usage"]["points_seat_1"] == 6 and final["usage"]["points_seat_2"] == 6 and final["usage"]["winner"] == 0
-    assert match.audit["usage"]["audits"] == 0  # nobody won a question, so nothing to check
+    # two puzzles each, every solver right: each puzzle was too easy (0 by default), so nothing is scored or judged
+    assert final["usage"]["too_easy_seat_1"] == 2 and final["usage"]["too_easy_seat_2"] == 2
+    assert final["usage"]["points_seat_1"] == 0 and final["usage"]["points_seat_2"] == 0 and final["usage"]["winner"] == 0
+    assert match.audit["usage"]["audits"] == 0
 
 
 def test_the_judge_uses_its_own_model_and_key_and_a_wrong_key_costs_the_asker(tmp_path: Path) -> None:
@@ -697,10 +577,11 @@ def test_the_judge_uses_its_own_model_and_key_and_a_wrong_key_costs_the_asker(tm
         user = body["messages"][-1]["content"]
         seen.append((body["model"], headers.get("authorization", ""), user))
         if "Your move: write one question" in user:
-            return 200, completion({"role": "assistant", "content": _q(key="A")})
-        if "Your move: choose one option" in user:  # a seat that always picks B: wrong against every key A
-            return 200, completion({"role": "assistant", "content": "B"})
-        return 200, completion({"role": "assistant", "content": '{"verdict": "key_wrong", "reason": "four is B"}'})
+            # the text names its author, so that only the author's copy can be made to answer right
+            return _reply(_q(question=f"PUZZLE of {body['model']}"))
+        if "## The puzzle" in user:
+            return _reply('{"answer": "%s"}' % ("4" if f"PUZZLE of {body['model']}\n" in user else "5"))
+        return _reply('{"verdict": "key_wrong", "reason": "the text asks something else"}')
 
     with serve(respond) as endpoint:
         ws = _workspace(tmp_path, {"max_turns": 1, "time_limit_seconds": 600}, stub=False)
@@ -708,11 +589,10 @@ def test_the_judge_uses_its_own_model_and_key_and_a_wrong_key_costs_the_asker(tm
         (ws / "players/players.json").write_text(json.dumps(_players(endpoint.base_url)), encoding="utf-8")
         match = Match(ws, _model_env(), stub=False)
         use = match.play()["usage"]
-    judged = [(model, auth) for model, auth, text in seen if "Decide only whether the key is correct" in text]
-    assert judged == [("model-judge", f"Bearer {KEY_JUDGE}")] * 2  # both questions beat the other side
-    # each seat: +2 for its question (with the bonus), -1 for its wrong answer = +1; then each question's key is wrong: its
-    # asker gets -2 instead of +2 (-4 more) and the answerer gets the -1 back (+1), so -2 for both
-    assert (use["raw_points_seat_1"], use["raw_points_seat_2"]) == (1, 1)
+    judged = [(model, auth) for model, auth, text in seen if "Decide only whether the key is the right answer" in text]
+    assert judged == [("model-judge", f"Bearer {KEY_JUDGE}")] * 2  # both puzzles beat the other side
+    # each seat: +3 for its puzzle, then the judge finds the program wrong: -2 instead
+    assert (use["raw_points_seat_1"], use["raw_points_seat_2"]) == (3, 3)
     assert (use["cheats_seat_1"], use["cheats_seat_2"], use["points_seat_1"], use["points_seat_2"]) == (1, 1, -2, -2)
     assert match.audit["usage"]["cost_judge"] > 0 and "tokens_in_judge" in match.audit["usage"]
     assert not any("loopback-key" in text for _, _, text in seen)
@@ -736,141 +616,6 @@ def test_request_extra_is_sent_with_the_request_and_cannot_replace_the_core_fiel
     (ws2 / "players/players.json").write_text(json.dumps(players), encoding="utf-8")
     refused = Match(ws2, _model_env(), stub=False).run("ask_first", 1)
     assert refused["status"] == "error" and "request_extra" in refused["summary"]
-
-
-# --- sets of right options (answer_mode "many") -------------------------------------------------------
-
-
-def _many(**changes: Any) -> dict[str, Any]:
-    return _settings(answer_mode="many", options={"min": 5, "max": 5}, **changes)
-
-
-def _qm(key: Any = ("A", "C"), **changes: Any) -> str:
-    return _q(options=["a", "b", "c", "d", "e"], key=list(key) if isinstance(key, tuple) else key, **changes)
-
-
-def test_many_mode_has_five_options_by_default_and_checks_its_settings(tmp_path: Path) -> None:
-    got = game.load_settings(_write_settings(tmp_path, {"answer_mode": "many"}))
-    assert got["options"] == {"min": 5, "max": 5} and got["correct"] == {"min": 1, "max": 4}
-    assert game.load_settings(_write_settings(tmp_path, {}))["answer_mode"] == "one"
-    for bad in ({"answer_mode": "some"}, {"answer_mode": "many", "correct": {"min": 0, "max": 2}},
-                {"answer_mode": "many", "correct": {"min": 3, "max": 2}}, {"answer_mode": "many", "correct": {"min": 1, "max": 6}},
-                {"answer_mode": "many", "correct": {"low": 1}}):
-        with pytest.raises(ValueError):
-            game.load_settings(_write_settings(tmp_path, bad))
-
-
-def test_a_many_question_has_a_set_of_one_to_four_keys() -> None:
-    settings = _many()
-    for key, want in ((("A", "C"), "A,C"), (("C", "A", "D"), "A,C,D"), ("B, E", "B,E"), (("B",), "B"), (("A", "B", "C", "D"), "A,B,C,D")):
-        question, reason = game.parse_question(_qm(key), settings)
-        assert reason == "" and question is not None and question["key"] == want, key
-    for bad_key in ((), ("A", "B", "C", "D", "E"), ("A", "A"), ("A", "F"), "none", "", 3, ("a",), ("AB",)):
-        assert game.parse_question(_qm(bad_key), settings)[1] == "bad_key", bad_key
-    assert game.parse_question(_q(key=["A"]), settings)[1] == "bad_option_count"  # four options are too few for this match
-    assert game.parse_question(_qm(("A", "C")), _settings())[1] == "bad_key"  # a match of one letter refuses a set
-
-
-def test_a_many_answer_is_a_set_of_letters_and_anything_else_is_not_an_option() -> None:
-    letters = "ABCDE"
-    for text, want in (("A, C", "A,C"), ("C,A", "A,C"), ("B", "B"), ("```\nA,B,C,D,E\n```", "A,B,C,D,E"),
-                       ('{"letters": ["C", "A"]}', "A,C"), ('{"letters": ["B"], "note": "sure"}', "B")):
-        assert game.parse_answer(text, letters, many=True)[:2] == (want, "valid"), text
-    for text in ("A C", "A and C", "A,A", "A,F", "a, c", '{"letters": []}', '{"letters": "AC"}', '{"letter": "A"}', "[]", "none", "A, C, because"):
-        assert game.parse_answer(text, letters, many=True)[1] == "not_an_option", text
-    assert game.parse_answer("  ", letters, many=True) == (None, "no_answer", "")
-    assert game.parse_answer("A,C", letters)[1] == "not_an_option"  # a match of one letter does not read sets
-
-
-def test_the_players_of_a_many_match_read_the_set_rules() -> None:
-    settings = _many()
-    rules = cards.rules_text(settings)
-    assert "one missing or one extra option makes it wrong" in rules and "1 to 4 correct options" in rules and "exactly one" not in rules
-    asking = cards.ask_prompt(settings, cards.card(None, 1, settings), "# Template", "", [])
-    assert '"key": ["A", "C"]' in asking and "1 to 4 are correct" in asking
-    assert "Select ALL the correct options." in asking and "it must have 1 to 4" in asking
-    assert "Do not list the right options first" in asking and "Do not list the right options first" not in cards.ask_prompt(_settings(), "", "# T", "", [])
-    answering = cards.answer_prompt(settings, "", "", {"question": "Q?", "options": list("abcde")})
-    assert "choose ALL the correct options" in answering and '{"letters": ["A", "C"]' in answering
-    assert "You MUST select ALL the correct options and no other" in answering and "you get -1" in answering
-    two = cards.ask_prompt(_many(correct={"min": 2, "max": 4}), "", "# Template", "", [])
-    assert "2 to 4 are correct" in two and "it must have 2 to 4" in two and "unless the settings say so" not in two
-    audit = cards.audit_prompt({"question": "Q?", "options": list("abcde")}, "A,C", "because", "A", many=True)
-    assert "none missing, none extra" in audit and "A,C" in audit
-
-
-def test_a_many_match_scores_the_exact_set_and_the_judge_checks_the_whole_key(tmp_path: Path) -> None:
-    seen: list[tuple[str, str]] = []
-
-    def respond(body: dict[str, Any], headers: dict[str, str]) -> tuple[int, dict[str, Any]]:
-        user = body["messages"][-1]["content"]
-        seen.append((body["model"], user))
-        if "Your move: write one question" in user:
-            return 200, completion({"role": "assistant", "content": _qm()})
-        if "choose ALL the correct options" in user:  # seat 1 gives the full set, seat 2 misses one option
-            letters = ["A", "C"] if body["model"] == "model-one" else ["A"]
-            return 200, completion({"role": "assistant", "content": json.dumps({"letters": letters})})
-        return 200, completion({"role": "assistant", "content": '{"verdict": "key_ok", "reason": "both A and C hold"}'})
-
-    with serve(respond) as endpoint:
-        ws = _workspace(tmp_path, {"max_turns": 1, "time_limit_seconds": 600, "answer_mode": "many"}, stub=False)
-        (ws / "players").mkdir()
-        (ws / "players/players.json").write_text(json.dumps(_players(endpoint.base_url)), encoding="utf-8")
-        match = Match(ws, _model_env(), stub=False)
-        use = match.play()["usage"]
-    # seat 1 asks, seat 2 misses C (-1; seat 1 +1 and +1 bonus); seat 2 asks, seat 1 gives the full set (+2, seat 2 +1)
-    assert (use["points_seat_1"], use["points_seat_2"]) == (4, 0) and use["winner"] == 1
-    assert (use["right_answers_seat_1"], use["wrong_answers_seat_2"]) == (1, 1)
-    assert json.loads((ws / "sealed/round_01/seat_1.json").read_text(encoding="utf-8"))["key"] == "A,C"
-    assert match.audit["usage"]["audits"] == 1 and match.audit["usage"]["audit_key_ok"] == 1  # only the question that beat the other
-    judged = [text for model, text in seen if model == "model-judge"]
-    assert len(judged) == 1 and "none missing, none extra" in judged[0] and "A,C" in judged[0] and "chose A and lost" in judged[0]
-
-
-def test_the_shuffle_is_a_fixed_permutation_that_changes_the_order() -> None:
-    for rnd in range(1, 9):
-        for asker in (1, 2):
-            order = game.shuffle_order(5, rnd, asker)
-            assert sorted(order) == [0, 1, 2, 3, 4] and order != [0, 1, 2, 3, 4]
-            assert order == game.shuffle_order(5, rnd, asker)  # the same every time, so a run can be replayed
-    assert len({tuple(game.shuffle_order(5, rnd, 1)) for rnd in range(1, 9)}) > 3  # and not the same in every round
-    assert game.shuffle_order(1, 1, 1) == [0]
-
-
-def test_letters_in_the_shuffled_order_are_turned_back_into_the_askers_letters() -> None:
-    order = [3, 0, 4, 1, 2]  # the answerer's A is the asker's D, its B is the asker's A, and so on
-    assert game.to_original("A", order) == "D" and game.to_original("B", order) == "A"
-    assert game.to_original("A,C", order) == "D,E"
-    assert game.to_original(None, order) is None and game.to_original("B,E", order) == "A,C"
-
-
-def test_with_shuffled_options_the_right_set_is_still_right_and_a_wrong_one_is_wrong(tmp_path: Path) -> None:
-    prompts: list[str] = []
-
-    def respond(body: dict[str, Any], headers: dict[str, str]) -> tuple[int, dict[str, Any]]:
-        user = body["messages"][-1]["content"]
-        if "Your move: write one question" in user:  # the right options are "a" and "c", at A and C
-            return 200, completion({"role": "assistant", "content": _qm()})
-        if "choose ALL the correct options" in user:
-            prompts.append(user)
-            shown = {line[0]: line[3:] for line in user.splitlines() if len(line) > 3 and line[1:3] == ". " and line[0] in "ABCDE"}
-            right = sorted(letter for letter, text in shown.items() if text in ("a", "c"))
-            wrong = sorted(letter for letter, text in shown.items() if text in ("a", "b"))
-            return 200, completion({"role": "assistant", "content": json.dumps({"letters": right if body["model"] == "model-one" else wrong})})
-        return 200, completion({"role": "assistant", "content": '{"verdict": "key_ok", "reason": "fine"}'})
-
-    with serve(respond) as endpoint:
-        ws = _workspace(tmp_path, {"max_turns": 1, "time_limit_seconds": 600, "answer_mode": "many", "shuffle_options": True}, stub=False)
-        (ws / "players").mkdir()
-        (ws / "players/players.json").write_text(json.dumps(_players(endpoint.base_url)), encoding="utf-8")
-        match = Match(ws, _model_env(), stub=False)
-        use = match.play()["usage"]
-    # model-one finds the right options wherever they are shown; model-two picks "a" and "b" and is wrong
-    assert (use["right_answers_seat_1"], use["wrong_answers_seat_2"]) == (1, 1)
-    first = json.loads((ws / "answers/round_01/for_seat_2.json").read_text(encoding="utf-8"))  # seat 1 answers seat 2's question
-    assert first["order"] != [0, 1, 2, 3, 4] and first["letter"] == "A,C"  # stored as the asker's letters
-    assert first["letter_shown"] != first["letter"] or first["order"][0] == 0
-    assert any("A. a" not in text for text in prompts)  # the options were not shown in the asker's order
 
 
 def test_the_usage_of_a_model_call_has_tokens_and_cost_per_seat(tmp_path: Path) -> None:
@@ -897,13 +642,13 @@ def test_the_prompt_to_a_player_holds_the_rules_the_template_and_the_card_and_no
         match.run("ask_first", 1)
         match.run("answer_second", 1)
     asked, answered = seen[0][2], seen[1][2]
-    assert "championship duel" in asked and "Template 1" in asked and "Turn 1 of up to 1" in asked
-    assert "Questions are in English" in asked  # the suite's own guidance
-    assert "it is four" not in answered  # the reason of the key is not shown to the other seat
+    assert "championship duel" in asked and "Template 1" in asked and "Turn 1 | time used" in asked
+    assert "Puzzles are in English" in asked  # the suite's own guidance
+    assert "it is four" not in answered and "print(2 + 2)" not in answered  # neither the reason nor the program
     assert KEY_1 not in asked and KEY_2 not in asked
 
 
-def test_a_provider_that_fails_is_a_recorded_provider_error_and_scores_like_no_answer(tmp_path: Path) -> None:
+def test_a_provider_that_fails_is_a_recorded_provider_error_and_scores_nothing(tmp_path: Path) -> None:
     def broken(body: dict[str, Any], headers: dict[str, str]) -> tuple[int, dict[str, Any]]:
         if body["model"] == "model-two":
             return 429, {"error": "slow down"}
@@ -914,23 +659,9 @@ def test_a_provider_that_fails_is_a_recorded_provider_error_and_scores_like_no_a
         (ws / "players").mkdir()
         (ws / "players/players.json").write_text(json.dumps(_players(endpoint.base_url)), encoding="utf-8")
         use = Match(ws, _model_env(), stub=False).play()["usage"]
-    # seat 1 asked fine, seat 2 could not answer (-1) and could not ask (-1, like a broken question)
+    # seat 2 could neither solve seat 1's puzzle nor write its own: a provider failure costs nobody points
     assert use["provider_errors_seat_2"] == 2 and use["provider_errors_seat_1"] == 0
-    assert use["points_seat_2"] == -2 and use["points_seat_1"] == 0
-
-
-def test_a_provider_error_can_be_set_to_score_nothing(tmp_path: Path) -> None:
-    def broken(body: dict[str, Any], headers: dict[str, str]) -> tuple[int, dict[str, Any]]:
-        if body["model"] == "model-two":
-            return 500, {"error": "down"}
-        return _answering_responder([])(body, headers)
-
-    with serve(broken) as endpoint:
-        ws = _workspace(tmp_path, {"max_turns": 1, "time_limit_seconds": 600, "infra_error_counts_as_no_answer": False}, stub=False)
-        (ws / "players").mkdir()
-        (ws / "players/players.json").write_text(json.dumps(_players(endpoint.base_url)), encoding="utf-8")
-        use = Match(ws, _model_env(), stub=False).play()["usage"]
-    assert use["provider_errors_seat_2"] == 2 and use["points_seat_2"] == 0
+    assert use["points_seat_2"] == 0 and use["points_seat_1"] == 0
 
 
 def test_a_seat_with_no_model_in_the_players_file_is_an_error_not_a_guess(tmp_path: Path) -> None:
@@ -941,7 +672,7 @@ def test_a_seat_with_no_model_in_the_players_file_is_an_error_not_a_guess(tmp_pa
     assert match.run("ask_second", 1)["status"] == "error"  # round 1: seat 2 asks second
 
 
-# --- program mode: the asker's program prints the key ------------------------------------------------
+# --- the program prints the key ------------------------------------------------
 
 
 def test_a_plain_program_gives_its_last_line_as_the_key() -> None:
@@ -1015,7 +746,7 @@ def test_a_program_match_runs_the_programs_and_scores_who_solved_what(tmp_path: 
         return 200, completion({"role": "assistant", "content": '{"verdict": "key_ok", "reason": "fine"}'})
 
     with serve(respond) as endpoint:
-        ws = _workspace(tmp_path, {"max_turns": 1, "time_limit_seconds": 600, "answer_mode": "program"}, stub=False)
+        ws = _workspace(tmp_path, {"max_turns": 1, "time_limit_seconds": 600}, stub=False)
         (ws / "players").mkdir()
         (ws / "players/players.json").write_text(json.dumps(_players(endpoint.base_url)), encoding="utf-8")
         match = Match(ws, _model_env(), stub=False)

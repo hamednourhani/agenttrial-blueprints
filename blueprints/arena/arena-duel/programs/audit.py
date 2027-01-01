@@ -1,8 +1,8 @@
-"""Audit stage: a judge model checks the key of every question that beat the other side.
+"""Audit stage: a judge model checks the program of every puzzle that beat the other side.
 
-Only a question the answerer got wrong can pay a cheater (the asker scored for it), so only those are
-checked. The judge sees the question, the options, the asker's key and why, and the letter the other
-seat chose, and answers `key_ok` or `key_wrong`. It never changes a score: the final stage turns each
+Only a puzzle that paid its asker can hide a cheat, so only those are checked. The judge sees the
+puzzle, the program, the key it printed and what the other seat answered, and answers `key_ok` or
+`key_wrong`. It never changes a score: the final stage turns each
 `key_wrong` into the cheat points. A judge that cannot be reached, or that does not answer in the
 format, leaves the question unchecked (`unavailable`, `unclear`) and counts as no cheat; both are
 numbers in the report. With `"audit": false` in the settings this stage does nothing.
@@ -47,15 +47,12 @@ def main() -> None:
     usage: dict[str, Any] = {"seconds": 0.0, "audits": 0, "audit_key_wrong": 0, "audit_key_ok": 0, "audit_unclear": 0, "audit_unavailable": 0}
     for record in rounds.game_rounds(ws):
         for q in record["questions"]:
-            if q["label"] not in ("wrong", "asker_won"):
+            if q["label"] != "asker_won":
                 continue
             rnd, asker = record["round"], q["asker"]
             shared = read_json(rounds.shared_file(ws, rnd, asker)) or {}
             sealed = read_json(rounds.sealed_file(ws, rnd, asker)) or {}
-            if settings["answer_mode"] == "program":
-                prompt = cards.audit_program_prompt(shared, sealed.get("program", ""), sealed.get("key", ""), q.get("letter"))
-            else:
-                prompt = cards.audit_prompt(shared, sealed.get("key", ""), sealed.get("why", ""), q.get("letter"), settings["answer_mode"] == "many")
+            prompt = cards.audit_program_prompt(shared, sealed.get("program", ""), sealed.get("key", ""), q.get("letter"))
             got = model.reply(ws, "judge", f"audit:{rnd}:{asker}", cards.SYSTEM_JUDGE, prompt)
             usage["seconds"] = round(usage["seconds"] + got["seconds"], 2)
             usage["audits"] += 1

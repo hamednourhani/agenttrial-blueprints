@@ -1,4 +1,5 @@
 {
   "max_turns": 3,
-  "time_limit_seconds": 600
+  "time_limit_seconds": 600,
+  "points": {"too_easy": -1}
 }

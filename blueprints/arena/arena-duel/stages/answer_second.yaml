@@ -1,7 +1,7 @@
 kind: Stage
 version: v1
 name: answer_second
-title: Answer (the seat that asked second answers the question of the seat that asked first)
+title: Answer (the seat that asked second, and a copy of the author, solve the puzzle of the seat that asked first)
 spec:
   environment: arena-image
   timeout_seconds: 2400
