@@ -4,12 +4,7 @@ Two models duel with puzzles. In every round each model writes a puzzle and a Py
 
 The blueprint knows no topic. The **topics** are the suite's templates, the **rules** (points, turns, time) are the suite's settings, and the **models** are the arm. One arm is one duel; a championship of three models is three arms (A against B, A against C, B against C), all on the same suite.
 
-Version 0.7.0. The tool is not changed: this is a new shape of blueprint, the same runner as the coding and bench blueprints.
-
-## Related
-
-- **Suite** (six kinds of puzzle): [`arena-duel-quiz-mixed-v1`](https://github.com/hamednourhani/agenttrial-suites/tree/main/arena-duel-quiz-mixed-v1)
-- **Published run** (leaderboard of five models and all ten games, round by round): [`exp22-arena-duel-mixed`](https://github.com/hamednourhani/agenttrial-runs/tree/main/experiments/exp22-arena-duel-mixed)
+Version 0.7.0.
 
 ## The flow
 
@@ -92,9 +87,25 @@ A puzzle or a program that does not work costs its author 1 point (`broken`). A 
 
 `players` is not in the flow's read lists: the arm adds it (`read_add`) to the five stages that call a model, because the suite cannot provide it.
 
+## What the runner enforces
+
+The blueprint declares who may see and do what. The `agenttrial` runner enforces it; none of it depends on a model doing as it is asked. Every stage of this blueprint runs in a container:
+
+| Declared in the blueprint | What the runner does |
+| --- | --- |
+| the folders a stage reads and writes (the flow) | mounts only those folders; a folder that is only read is mounted read-only |
+| the network of a stage | none unless the stage asks for it: `keys`, `referee` and `final` have none |
+| the keys a stage needs | passes them by variable name, and only to the five stages that call a model; `keys`, `referee` and `final` get none |
+| the environment and its limits | 1 CPU and 1 GB of memory, a read-only root, no Linux capabilities, no new privileges, not run as root when you are not root |
+| a timeout and a retry rule for a stage | stops a stage that runs too long; a model stage gets a second attempt after an error or a timeout |
+
+The runner also freezes the suite, the blueprint and the arm before the first call (a changed one cannot resume), shows the access table and asks for a yes before a run (unless you pass `--yes`), keeps a git history of what the stages wrote, and records results without judging them. Scrubbing secrets and local paths from the records is best effort.
+
+The models themselves only receive text: they have no files and no tools. The stages that call them do have network access, to reach the provider.
+
 ## What a model can see
 
-A solver never sees a program or a key. This is built into the flow, not into a prompt: a container sees only the folders its stage lists.
+A solving step is never given the programs or the keys.
 
 | Folder | What is in it | Who can read it |
 | --- | --- | --- |
@@ -104,7 +115,7 @@ A solver never sees a program or a key. This is built into the flow, not into a 
 | `state/state.json` | score, time used, how the last round went. **No key.** | every model stage |
 | `game/round_NN.json` | the referee's record with keys and points | the referee, the audit, the final stage |
 
-**What the author reads:** the suite's guidance (`prompts/`) first, then the rules with the numbers the referee scores with, the score and time, the template of the round, the earlier puzzles, and the format. **What a solver reads:** only the puzzle. The rival and the copy read exactly the same words.
+**What the author reads:** the suite's guidance (`prompts/`) first, then the rules with the numbers the referee scores with, the score and time, the template of the round, the earlier puzzles, and the format. The earlier puzzles are shown shortened, and for the seat that writes second they include the one just written in this round. **What a solver reads:** only the puzzle. The rival and the copy read exactly the same words.
 
 ## Running a model's program
 
@@ -219,3 +230,8 @@ agenttrial report --runs-root ~/runs --experiment try-01
 - **Other rules:** change `settings/game.json`.
 - **Other models:** one arm per duel; any OpenAI-compatible endpoint.
 - **Another shape:** copy this folder, give it a new `name` in `blueprint.yaml`, and change a stage or the flow. The tool knows none of the stage names.
+
+## Used by
+
+- Suite: [`arena-duel-quiz-mixed-v1`](https://github.com/hamednourhani/agenttrial-suites/tree/main/arena-duel-quiz-mixed-v1)
+- Published run: [`exp22-arena-duel-mixed`](https://github.com/hamednourhani/agenttrial-runs/tree/main/experiments/exp22-arena-duel-mixed)
