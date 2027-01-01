@@ -4,6 +4,14 @@ Release versions of the blueprints in this repository. Each blueprint folder has
 
 An experiment keeps a frozen copy of its blueprint: a newer version here never changes a run that already exists.
 
+## [0.7.0]
+
+### Added
+
+- **`arena-duel`, a new blueprint in a new family folder `blueprints/arena/`.** Two models duel with puzzles. In every round both seats write a puzzle and a program that computes its answer (`ask_first`, `ask_second`); each puzzle is solved by the other seat and by a fresh copy of its author (`answer_second`, `answer_first`); a stage with no network runs the programs in a sandbox (`keys`); a referee that uses no model scores the round and decides whether the match goes on (`referee`, the last stage of the loop: `fail` means go on, `pass` means over). After the loop a judge model checks the programs of the puzzles that scored (`audit`) and a last program adds up the match (`final`). The programs and keys live in a folder that no solving stage can read.
+- The blueprint knows no topic: the templates, the guidance and the rules (`settings/game.json`) are the suite's, the models are the arm's (`players/players.json`, keys by name). The match ends by model time, with an optional cap on the rounds; a provider that is down ends it early. Rounds one seat did not complete are dropped from the count and shown.
+- `examples/arena-duel`, a three-round match with a free `stub` arm that walks through every way a puzzle can score; `scripts/check-containers.sh arena-duel` runs it in the real image and checks the points.
+
 ## [0.6.0]
 
 ### Added
