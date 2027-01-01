@@ -69,6 +69,7 @@ def ask_program_format(s: dict[str, Any]) -> str:
         '{"question": "...", "program": "print(...)", "why": "why the other model is likely to get it wrong"}\n\n'
         "- question: the full puzzle, with every rule and value needed, and exactly what to answer (one number or one short word) "
         "and in what form. The solvers never see the program.\n"
+        f"  The question may be at most {s['max_question_chars']} characters. A longer one does not count.\n"
         "- program: Python that computes the answer from the same rules and prints it as its only or last line. It may import only "
         "bisect, collections, copy, datetime, decimal, fractions, functools, heapq, itertools, math, operator, re, statistics and string. "
         f"No files, no input, no randomness. It must finish within {s['program_timeout_seconds']} seconds.\n"

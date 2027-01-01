@@ -178,7 +178,7 @@ def test_a_question_in_a_code_fence_or_with_text_around_it_is_read() -> None:
         (_q(options=["3", "4", "5", "6", "7", "8"]), "bad_option_count"),
         (_q(options=["3", "4", "", "6"]), "empty_option"),
         (_q(options=["3", "4", "Four", "four"]), "duplicate_options"),
-        (_q(question="x" * 4000), "too_long"),
+        (_q(question="x" * 6001), "too_long"),
         (_q(key="Z"), "bad_key"),
         (_q(key="E"), "bad_key"),
         (_q(key="BB"), "bad_key"),
@@ -1030,3 +1030,8 @@ def test_a_program_match_runs_the_programs_and_scores_who_solved_what(tmp_path: 
     by_prompt = {u for _, u in solving}
     assert len(by_prompt) == 1  # the copy of the asker and the other seat read exactly the same words
     assert not any("print(6 * 7)" in u for _, u in solving)
+
+
+def test_the_asker_of_a_program_puzzle_is_told_how_long_it_may_be() -> None:
+    assert "at most 6000 characters" in cards.ask_program_format(_settings())
+    assert "at most 1234 characters" in cards.ask_program_format(_settings(max_question_chars=1234))

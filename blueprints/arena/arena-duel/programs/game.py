@@ -40,7 +40,7 @@ DEFAULTS: dict[str, Any] = {
     "max_turns": None,  # a cap on the rounds (each round is one turn for each seat); None is no cap
     "time_limit_seconds": 1200,  # model time; the match stops after the round that passes it
     "options": {"min": 4, "max": 5},
-    "max_question_chars": 3000,
+    "max_question_chars": 6000,
     "max_option_chars": 600,
     "first_asker_swaps": True,
     "history_questions": 6,  # how many earlier questions a seat sees, so it does not repeat them

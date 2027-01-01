@@ -158,7 +158,7 @@ Every arm of one experiment plays under the same file. Names that are not in the
 | `shuffle_options` | false | the answerer sees the options in a fixed random order (the same for a given round and asker, so a run can be replayed); its letters are turned back into the asker's letters before they are stored, so the key, the referee and the judge never see the shuffled order. Models that write the true options first make a key such as `A,B,C`, and a shuffle takes that hint away |
 | `answer_mode` | `"one"` | `"one"`: one right option, answered with one letter. `"many"`: a set of right options, and the answer must be exactly that set (see below) |
 | `correct` | `{"min": 1, "max": 4}` | in `many` mode: how many options a question may mark as right |
-| `max_question_chars`, `max_option_chars` | 3000, 600 | longer is a broken question |
+| `max_question_chars`, `max_option_chars` | 6000, 600 | longer is a broken question |
 | `first_asker_swaps` | true | the seat that asks first changes every round |
 | `history_questions` | 6 | how many of the latest questions a model is shown (every earlier question on the same template is shown too) |
 | `stop_after_dead_rounds` | 3 | the match ends when no question arrived for this many rounds in a row |
