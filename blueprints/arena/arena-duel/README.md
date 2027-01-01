@@ -9,7 +9,7 @@ Version 0.7.0. The tool is not changed: this is a new shape of blueprint, the sa
 ## Related
 
 - **Suite** (six kinds of puzzle): [`arena-duel-quiz-mixed-v1`](https://github.com/hamednourhani/agenttrial-suites/tree/main/arena-duel-quiz-mixed-v1)
-- **Published run** (leaderboard and two games, round by round): [`exp22-arena-duel-mixed`](https://github.com/hamednourhani/agenttrial-runs/tree/main/experiments/exp22-arena-duel-mixed)
+- **Published run** (leaderboard of five models and all ten games, round by round): [`exp22-arena-duel-mixed`](https://github.com/hamednourhani/agenttrial-runs/tree/main/experiments/exp22-arena-duel-mixed)
 
 ## The flow
 
