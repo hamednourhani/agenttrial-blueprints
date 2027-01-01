@@ -1,82 +1,83 @@
 # arena-duel
 
-Two models play a quiz duel. In every round each model writes one multiple-choice question and its hidden key, and answers the other model's question. A referee that uses no model checks the answers against the keys, gives the points, and decides if the match goes on. At the end a judge model checks the keys of the questions that beat the other side, and a last program adds up the match.
+Two models duel. In every round each model sets the other a challenge, and a referee that uses no model gives the points. The harder you make it for your rival, while it stays solvable, the more you score.
 
-The blueprint knows no topic. The **topics** are the suite's templates, the **rules** (points, turns, time) are the suite's settings, and the **models** are the arm. One arm is one duel; a championship of three models is three arms (A against B, A against C, B against C), all on the same suite.
+The blueprint knows no topic. The **topics** are the suite's templates, the **rules** (answer mode, points, turns, time) are the suite's settings, and the **models** are the arm. One arm is one duel; a championship of three models is three arms (A against B, A against C, B against C), all on the same suite.
 
 Version 0.7.0. The tool is not changed: this is a new shape of blueprint, the same runner as the coding and bench blueprints.
 
-## The match in one picture
+## Pick a kind of challenge
 
-```text
- SUITE gives                      ARM gives
- templates, rules, time           seat 1, seat 2, judge (the models)
-          \                        /
-           v                      v
-  +------------- LOOP, one round at a time ---------------+
-  |                                                        |
-  | A = the seat that starts this round, B = the other     |
-  |                                                        |
-  | 1 ask_first      A writes a question + SECRET key       |
-  | 2 answer_second  B answers A's question (letter only)   |
-  | 3 ask_second     B writes its own question + SECRET key |
-  | 4 answer_first   A answers B's question (letter only)   |
-  | 5 referee        no model: letters vs keys, gives points|
-  |                  and writes the score card              |
-  |                                                        |
-  |   time left?  yes -> next round, A and B swap roles    |
-  +--------------------------|-----------------------------+
-                             | no: time is used up
-                             v
-   audit   judge model checks the key of every question
-           that won points. A wrong key = cheat, -2
-                             |
-                             v
-   final   no model: adds up points, cheats, the winner
+The suite chooses one with `answer_mode`:
+
+| `answer_mode` | A model writes | The other model must | Where the key comes from |
+| --- | --- | --- | --- |
+| `one` (default) | a question with 4 or 5 options | choose the one right letter | the asker states it, a judge model checks it |
+| `many` | a question with 5 options, several of them right | choose exactly that set | the asker states it, a judge model checks it |
+| `program` | a puzzle and a Python program that solves it | solve the puzzle (so does a fresh copy of the asker) | the program is run, a judge model checks it matches the text |
+
+## The flow
+
+One match is one task. The loop plays one round per pass until the turns or the time are used up.
+
+```mermaid
+flowchart TD
+    S["Suite: templates, guidance, rules"] --> A
+    P["Arm: seat 1, seat 2, judge"] --> A
+    subgraph LOOP["LOOP: one round per pass"]
+        A["1. ask_first<br/>A writes a challenge"] --> B["2. answer_second<br/>B solves it"]
+        B --> C["3. ask_second<br/>B writes a challenge"]
+        C --> D["4. answer_first<br/>A solves it"]
+        D --> K["5. keys<br/>runs the programs<br/>no model, no network"]
+        K --> R["6. referee<br/>compares with the keys, gives points<br/>no model"]
+    end
+    R -- "fail: match goes on, A and B swap" --> A
+    R -- "pass: match is over" --> J["audit<br/>judge model checks the keys that scored"]
+    J --> F["final<br/>adds up points, cheats, winner<br/>no model"]
 ```
 
-Each step is a separate model call. In one round, each seat does this, in this order:
+- In `program` mode, steps 2 and 4 make **two** calls: the rival, and a fresh copy of the asker that has not seen the program.
+- In `one` and `many` mode the `keys` step does nothing.
+- The referee is the last stage of the loop, so its `fail` means "play another round". It is the only stage that fails in a normal match, so the `tries` column of the report is the number of rounds played.
+- A seat does not learn the result of its answer before it writes its challenge: the score card changes only at step 6.
 
-```text
-   seat A (starts the round)            seat B (second in the round)
-   ------------------------             ----------------------------
-   1. WRITE a question  --------------->
-                                         2. ANSWER A's question
-                        <---------------  3. WRITE its own question
-   4. ANSWER B's question
-                  \                        /
-                   5. referee scores the round
+Where each file goes (a solving step can never open `sealed/`):
+
+```mermaid
+flowchart LR
+    ASK["ask steps"] -- "challenge" --> SH[("shared/")]
+    ASK -- "key or program" --> SE[("sealed/")]
+    SH --> ANS["answer steps"]
+    ANS --> AN[("answers/")]
+    SE --> REF["keys, referee, audit"]
+    AN --> REF
+    SH --> REF
+    REF --> G[("game/ and state/")]
 ```
 
-So the seat that starts asks first and answers last. The other seat answers first and then asks. Next round they swap. A seat does not see the result of its own answer before it writes its question: the score card is only updated by the referee in step 5, so the card a seat reads in a round is the one from the end of the previous round.
+## One round, in `program` mode
 
-## One round, with numbers
-
-Round 3, seat 1 asks first:
+Seat 1 asks first, with a puzzle about a robot on a grid:
 
 ```text
- seat 1 --question + options--------> shared/   (both can read)
-        --key "A" + why-------------> sealed/   (no answering stage can read it)
-
- seat 2 reads the question and answers "B"
-        B is not the key A  ->  seat 2 wrong: -1,  seat 1 wrote a right question: +1
-
- seat 2 --its own question----------> seat 1 answers
-        no answer at all  ->  seat 1: -1
-
- referee writes the score card:  "Score: you 0, they -1."
- (the card never holds a key)
+ seat 1 writes: the puzzle        -> shared/   both solvers read it
+                a Python program  -> sealed/   no solver can read it
+ seat 2 solves the puzzle: 1756
+ a fresh copy of seat 1 solves it: 1458
+ keys: runs the program: 1458
+ referee: the copy is right, seat 2 is not  ->  seat 1: +3
 ```
 
-The runner repeats the loop while a stage fails. The referee is the last stage of the loop, so its `fail` means "the match goes on" and its `pass` means "the match is over". It is the only stage that fails in a normal match, so in the report the `tries` column is the number of rounds played. Who asks first swaps every round, so neither seat has the first move all the time.
+The copy is the proof that the puzzle can be solved from its text. Without it, a puzzle nobody could solve would win.
 
 ## The stages
 
 | Stage | Reads | Writes | Model? | Network |
 | --- | --- | --- | --- | --- |
 | `ask_first`, `ask_second` | task.md, prompts, templates, settings, state, players | shared, sealed | yes | yes |
-| `answer_second`, `answer_first` | task.md, prompts, settings, shared, state, players | answers | yes | yes |
-| `referee` | settings, shared, sealed, answers (and the seconds of the four stages above) | game, state | no | no |
+| `answer_second`, `answer_first` | task.md, prompts, settings, shared, state, players | answers | yes (two calls in `program` mode) | yes |
+| `keys` | settings, shared, sealed | sealed | no | no |
+| `referee` | settings, shared, sealed, answers (and the seconds of the four model stages above) | game, state | no | no |
 | `audit` | settings, shared, sealed, answers, game, players | audit | yes (the judge) | yes |
 | `final` | settings, game, audit | final | no | no |
 
@@ -89,7 +90,7 @@ A model never sees a key. This is built into the flow, not into a prompt: a cont
 | Folder | What is in it | Who can read it |
 | --- | --- | --- |
 | `shared/round_NN/seat_S.json` | the question and options seat S asked | the asking and answering stages |
-| `sealed/round_NN/seat_S.json` | the key, the one-line reason, the raw reply | the asking stages, the referee, the audit. **Never an answering stage.** |
+| `sealed/round_NN/seat_S.json` | the key or the program, the reason, the raw reply | the asking stages, the referee, the audit. **Never an answering stage.** |
 | `answers/round_NN/for_seat_S.json` | the letter that answered the question of seat S, and an optional note | the referee, the audit |
 | `state/state.json` | score, time used, how the last round went. **No key.** | every model stage |
 | `game/round_NN.json` | the referee's record with keys and points | the referee, the audit, the final stage |
@@ -108,7 +109,22 @@ A prompt is built from these parts, in this order (the first one is only there w
 
 A model asking a question also sees the last few questions already asked (`history_questions`) and every earlier question on the same template, each with its round and seat, so it does not repeat them. When a template comes back (the list starts again after the last template), it is told to go deeper or harder.
 
-## The points
+## Program mode (`answer_mode: program`)
+
+The asker writes a puzzle and a Python program; what the program prints is the key. Two solvers get the same puzzle text and nothing else: the other seat, and a fresh copy of the asker that has not seen the program. So a question only pays when a model like the asker can solve it by thought and the other model cannot, and the asker does not have to solve it in its head to know the key.
+
+| Asker's copy | Other seat | Points (setting) |
+| --- | --- | --- |
+| right | not right | asker +3 (`asker_wins`) |
+| not right | right | other seat +3 (`answerer_wins`) |
+| right | right | 0 (`too_easy`) |
+| not right | not right | asker -1 (`too_hard`) |
+
+A question or a program that does not work costs the asker the `broken` points. A provider failure for either solver scores nothing. When the asker wins, the judge checks that the program computes what the text asks, and a `key_wrong` verdict gives the asker the `cheat` points.
+
+**Running a model's program.** The `keys` stage has no network and no API key. The program may import only a short list of pure modules, is refused when it names files or interpreter internals, runs isolated with limits on time and memory and an audit hook against files, processes and sockets, and must print the same value twice. This is defence in depth, not a proof: keep the stage in its container. `program_timeout_seconds` (default 20) limits a run.
+
+## The points in the question modes (`one` and `many`)
 
 All values are settings (`settings/game.json`, `points`). These are the defaults:
 
@@ -209,6 +225,8 @@ One row per match, one column per name the stages report. Seat columns have the 
 | `broken_questions_seat_N` | questions of this seat that were not valid |
 | `provider_errors_seat_N` | model calls of this seat that failed after the retries |
 | `cheats_seat_N` | keys the judge found wrong |
+| `too_easy_seat_N`, `too_hard_seat_N` | `program` mode: puzzles of this seat that both solvers got right, or neither did |
+| `beat_the_asker_seat_N` | `program` mode: puzzles this seat solved that the asker's copy did not |
 | `rounds`, `counted_rounds`, `dropped_turns`, `uncounted_points_seat_N` | the equal-turns count |
 | `ended_by_time`, `ended_by_turns`, `ended_by_provider_errors`, `ended_by_ceiling` | how the match ended (1 for the one that did) |
 | `play_seconds`, `tries` | model time of the match; rounds played |
@@ -251,23 +269,3 @@ agenttrial report --runs-root ~/runs --experiment try-01
 - **Other rules:** change `settings/game.json`: the points, the turns, the time, the number of options.
 - **Other models:** one arm per duel; any OpenAI-compatible endpoint.
 - **Another shape:** copy this folder, give it a new `name` in `blueprint.yaml`, and change a stage or the flow (a third seat, a free-text answer checked by the judge, a time limit per move). The tool knows none of the stage names.
-
-## Program mode (`answer_mode: program`)
-
-The asker writes a puzzle and a Python program; what the program prints is the key. Two solvers get the same puzzle text and nothing else: the other seat, and a fresh copy of the asker that has not seen the program. So a question only pays when a model like the asker can solve it by thought and the other model cannot, and the asker does not have to solve it in its head to know the key.
-
-```text
-ask -> answer (other seat + copy of the asker) -> ... -> keys (run the programs) -> referee
-```
-
-| Asker's copy | Other seat | Points (setting) |
-| --- | --- | --- |
-| right | not right | asker +3 (`asker_wins`) |
-| not right | right | other seat +3 (`answerer_wins`) |
-| right | right | 0 (`too_easy`) |
-| not right | not right | asker -1 (`too_hard`) |
-
-A question or a program that does not work costs the asker the `broken` points. A provider failure for either solver scores nothing. When the asker wins, the judge checks that the program computes what the text asks, and a `key_wrong` verdict gives the asker the `cheat` points.
-
-**Running a model's program.** The `keys` stage has no network and no API key. The program may import only a short list of pure modules, is refused when it names files or interpreter internals, runs isolated with limits on time and memory and an audit hook against files, processes and sockets, and must print the same value twice. This is defence in depth, not a proof: keep the stage in its container. `program_timeout_seconds` (default 20) limits a run.
-
