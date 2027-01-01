@@ -6,6 +6,11 @@ The blueprint knows no topic. The **topics** are the suite's templates, the **ru
 
 Version 0.7.0. The tool is not changed: this is a new shape of blueprint, the same runner as the coding and bench blueprints.
 
+## Related
+
+- **Suite** (six kinds of puzzle): [`arena-duel-quiz-mixed-v1`](https://github.com/hamednourhani/agenttrial-suites/tree/main/arena-duel-quiz-mixed-v1)
+- **Published run** (leaderboard and two games, round by round): [`exp22-arena-duel-mixed`](https://github.com/hamednourhani/agenttrial-runs/tree/main/experiments/exp22-arena-duel-mixed)
+
 ## The flow
 
 One match is one task. The loop plays one round per pass until the turns or the time are used up.
