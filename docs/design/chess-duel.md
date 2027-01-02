@@ -49,30 +49,57 @@ Plain text, no tools and no MCP:
 - the position as FEN and as a small text board
 - the moves played so far
 - if the last attempt was refused: the move it named and that it was illegal or unreadable
-- optionally the list of legal moves (see the arm settings)
+- the list of legal moves, if `SHOW_LEGAL_MOVES` is true
 
 It answers with one move as JSON, for example `{"move": "e2e4"}` (UCI notation).
 The rules of chess are not explained.
 
-## Rules of a game (`settings/game.json`, in the suite)
+## Settings
 
-| Name | Proposed default | Meaning |
-| --- | --- | --- |
-| `max_attempts_per_move` | 3 | after this many refused attempts the side forfeits |
-| `max_plies` | 200 | the game is then stopped as unfinished |
-| `claim_draws` | true | threefold repetition and the fifty-move rule end the game |
-| `stop_after_provider_errors` | 3 | the game ends with no result; this is not a forfeit |
+Every setting is an environment variable with a default in its stage file.
+An arm changes one in its `treatment.yaml`, so no code changes.
+The value is frozen and recorded with the arm; a new value is a new arm.
 
-The loop `max_tries` must be at least `max_plies` times `max_attempts_per_move`,
-so that the referee ends the game and the loop never stalls.
+| Variable | Stage | Default | Meaning |
+| --- | --- | --- | --- |
+| `MAX_PLIES` | `referee` | 80 (40 moves each) | the game then stops and the tie-break decides |
+| `MAX_ATTEMPTS_PER_MOVE` | `referee` | 3 | after this many refused attempts the side forfeits |
+| `TIEBREAK` | `referee` | `material,illegal` | checked in this order; a draw if all are equal |
+| `CLAIM_DRAWS` | `referee` | true | threefold repetition and the fifty-move rule end the game |
+| `STOP_AFTER_PROVIDER_ERRORS` | `referee` | 3 | the game ends with no result; this is not a forfeit |
+| `SHOW_LEGAL_MOVES` | `move` | false | the model gets the list of legal moves |
+| `LOOP_CEILING` | `referee` | 600 | the same number as the loop `max_tries` in the flow |
+
+Override example, in an arm:
+
+```yaml
+spec:
+  stages:
+    referee:
+      run:
+        env:
+          MAX_PLIES: "200"
+```
+
+The tie-break is used only when a game reaches `MAX_PLIES`:
+
+1. `material`: the side with more piece points wins (pawn 1, knight 3, bishop 3, rook 5, queen 9).
+2. `illegal`: the side with fewer refused attempts wins.
+
+The report says when a winner came from the tie-break.
+
+The loop limit lives in the flow and is not a variable.
+The referee stops with an error at the start if `MAX_PLIES` times `MAX_ATTEMPTS_PER_MOVE`
+is over `LOOP_CEILING`, and a test checks that `LOOP_CEILING` equals `max_tries`.
+The defaults need at most 240 model calls per game; 200 plies need at most 600.
 
 ## The arm
 
 One arm is one pair of models with one way of asking.
-`players/players.json` holds `seat_1`, `seat_2` and `show_legal_moves` (false by default).
+`players/players.json` holds `seat_1` and `seat_2`.
 Keys are passed by name, as in `arena-duel`.
 
-Compare two arms that differ only in `show_legal_moves`.
+Compare two arms that differ only in `SHOW_LEGAL_MOVES`.
 
 ## The suite
 
@@ -90,10 +117,23 @@ Per game and per seat:
 
 The game is also saved as PGN in `final/`.
 
+## Chess library and license
+
+Decision: use `chess.js` (BSD-2-Clause, no dependencies). Do not write the rules by hand.
+The referee and the final stage are then JavaScript, and the image needs Node.
+This repository has no license file, so a copyleft library is avoided.
+
+| Library | License (package registry, checked 2027-01-02) | Use |
+| --- | --- | --- |
+| `chess.js` (npm) | BSD-2-Clause | chosen |
+| `chess`, known as python-chess (PyPI) | GPL-3.0-or-later | no |
+| `bulletchess` (PyPI) | GPL-3.0-or-later | no |
+| `chessmaker` (PyPI) | AGPL-3.0-or-later | no |
+
+Keep the copyright notice of `chess.js` in the image, and pin its version.
+
 ## Build notes
 
-- Use the `chess` package on PyPI (the python-chess library). Do not write the rules by hand.
-- It is licensed GPL-3.0+. Decide whether that fits this repository before adding it to the image.
 - Check how `state/` behaves between two tasks of one run, so that a game never starts on the previous board.
 
 ## Steps
@@ -106,7 +146,7 @@ The game is also saved as PGN in `final/`.
 ## Limits
 
 - A few games do not rank models.
-- Games between language models may often reach the ply limit without a winner.
+- Games between language models may often reach the ply limit, so the tie-break may decide many.
 
 ## Later, not in the first version
 
@@ -117,4 +157,4 @@ The game is also saved as PGN in `final/`.
 
 - Which two models.
 - How many games per arm.
-- Whether three attempts and 200 plies are right.
+- Whether three attempts and 80 plies are right.
