@@ -1,0 +1,17 @@
+kind: Treatment
+version: v6
+name: stub
+spec:
+  description: "No model: every move replays a canned reply from stub/script.json. Free. The move limit is 4 so that the third game ends on it."
+  stages:
+    move:
+      run:
+        pass_env: []
+        env: {STUB_SCRIPT: stub/script.json}
+      read_add: [stub, players]
+    referee:
+      run:
+        env: {MAX_PLIES: "4"}
+  files:
+    - {from: stub, to: stub}
+    - {from: players, to: players}

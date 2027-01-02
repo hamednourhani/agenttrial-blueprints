@@ -1,0 +1,8 @@
+{
+  "name": "agenttrial-chess-duel-referee",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "chess.js": "1.4.0"
+  }
+}

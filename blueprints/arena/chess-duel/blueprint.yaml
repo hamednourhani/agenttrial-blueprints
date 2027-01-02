@@ -1,0 +1,9 @@
+kind: Blueprint
+version: v1
+name: chess-duel
+title: Chess duel, two models play chess and a referee with no model judges every move
+spec:
+  description: "Two models (the seats) play one game of chess per task. A setup stage puts the board up; then, one attempt per try of the loop, the model of the side to move names one move (move) and a referee that uses no model checks it with a chess library and applies it (referee). The referee ends the game on checkmate, a draw rule, a forfeit after too many refused attempts, the move limit (a tie-break then decides) or a dead provider. A last stage counts the game. The suite only says which seat is white (and may give a start position); the models are the arm's `players/players.json`, and every limit is an environment variable an arm may override, including whether the model is shown the list of legal moves. One arm per pair of models and way of asking."
+  flow: default
+  task_file: task.md
+  needs: {}

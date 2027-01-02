@@ -4,6 +4,13 @@ Release versions of the blueprints in this repository. Each blueprint folder has
 
 An experiment keeps a frozen copy of its blueprint: a newer version here never changes a run that already exists.
 
+## [0.8.0]
+
+### Added
+
+- **`chess-duel`, a second arena blueprint.** Two models play chess, one game per task: `setup`, a loop of `move` and `referee`, then `final`. The referee uses no model and checks each move with chess.js (BSD-2-Clause). Every limit and rule number is an environment variable an arm may override, including `SHOW_LEGAL_MOVES`. Each game records tokens, time and cost per seat.
+- `examples/chess-duel` with a free `stub` arm, `scripts/check-containers.sh chess-duel`, and `scripts/chess-standings.py` for tournament totals and a side by side comparison.
+
 ## [0.7.0]
 
 ### Added

@@ -1,0 +1,19 @@
+kind: Stage
+version: v1
+name: move
+title: Move (the model of the side to move names one move)
+spec:
+  environment: chess-image
+  timeout_seconds: 1500
+  run:
+    command: [python, /opt/stage/move.py]
+    env:
+      SHOW_LEGAL_MOVES: "false"
+      REQUEST_TIMEOUT: "300"
+      PROVIDER_RETRIES: "3"
+      MAX_RESPONSE_TOKENS: "16000"
+    pass_env: [AGENT_API_KEY_1, AGENT_API_KEY_2]
+    network: bridge
+  retry:
+    max_attempts: 2
+    when: [error, timeout]

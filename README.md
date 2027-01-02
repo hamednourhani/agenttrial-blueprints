@@ -23,8 +23,9 @@ A **blueprint** is the machinery of one kind of experiment: the flow (which stag
 | coding | [`longitudinal/typescript-dev-one-gate`](blueprints/longitudinal/typescript-dev-one-gate/) | A model builds a TypeScript program task by task; one gate re-runs the hidden scenarios of every task so far. |
 | bench | [`bench/bench-answer-score`](blueprints/bench/bench-answer-score/) | One model answer per case, scored against a hidden key (`location`, `contains`, `choice`). One arm per model. The use case (bugs, security, triage) is the suite. Suites and example runs are listed in its README. |
 | arena | [`arena/arena-duel`](blueprints/arena/arena-duel/) | Two models duel with puzzles: each writes a puzzle and a program that computes its answer, and solves the other's. A referee that uses no model scores every round and a judge checks the programs at the end. Points, turns, time and the topics are settings of the suite; one arm per duel, so a championship is one arm per pair. [Flow diagram](blueprints/arena/arena-duel/README.md#the-flow). [Suite](https://github.com/hamednourhani/agenttrial-suites/tree/main/arena-duel-quiz-mixed-v1), [example run](https://github.com/hamednourhani/agenttrial-runs/tree/main/experiments/exp22-arena-duel-mixed). |
+| arena | [`arena/chess-duel`](blueprints/arena/chess-duel/) | Two models play chess, one game per task. A referee that uses no model checks every move with a chess library. Forfeit, move limit, tie-break and points are settings, and so is whether a model is shown the legal moves. One arm per pair. [Flow diagram](blueprints/arena/chess-duel/README.md). |
 
-**Coding blueprints** (`blueprints/longitudinal/`) build a program task by task, with a hidden gate after each task. **Bench blueprints** (`blueprints/bench/`) are not coding runs: a model answers fixed cases and a scorer compares the answers with a hidden key. **Arena blueprints** (`blueprints/arena/`) put models against each other: they set each other puzzles, a referee scores, and the match ends by turns or time. All three families run on the same tool; only the stages differ.
+**Coding blueprints** (`blueprints/longitudinal/`) build a program task by task, with a hidden gate after each task. **Bench blueprints** (`blueprints/bench/`) are not coding runs: a model answers fixed cases and a scorer compares the answers with a hidden key. **Arena blueprints** (`blueprints/arena/`) put models against each other, with a referee that uses no model: they set each other puzzles, or they play chess. All three families run on the same tool; only the stages differ.
 
 The `*-dev-one-gate` blueprints, one per language, share one flow (the judge blueprint adds one stage before the gate): the agent and a build check ("smoke") repeat on their own up to 4 times, then the gate runs, and the whole group repeats up to 10 times until the gate passes. Metrics run once per task.
 
@@ -94,6 +95,7 @@ agenttrial run --runs-root ~/runs --experiment try-01 --arm stub --yes
 | `longitudinal` | `python-dev-judge-gate` | the same, plus the judge stage (it records `available: false` without a model) |
 | `bench` | `bench-answer-score` | three cases scored as caught, false alarm and correct |
 | `arena` | `arena-duel` | a three-round match that shows every way a puzzle can score, ends with a winner and a cheat found by the audit |
+| `arena` | `chess-duel` | three tiny games: a checkmate, a forfeit and a move limit decided by the tie-break |
 
 `scripts/check-containers.sh` does this for all of them in real containers and checks the reports; `scripts/check-containers.sh arena-duel` does it for one.
 
@@ -118,7 +120,7 @@ agenttrial run \
 
 `--tasks task_01..task_01` runs one task, a cheap first look. Prices (`PRICE_*` settings in the arm) make the report show a `cost` column. Run the same command without `--tasks` to finish the experiment, and add more arms to compare setups. Step by step: [run an experiment](https://github.com/hamednourhani/agenttrial/blob/main/docs/how-to/run-an-experiment.md), [compare two setups](https://github.com/hamednourhani/agenttrial/blob/main/docs/how-to/compare-setups.md).
 
-The arena blueprint is different: its arm is a duel (two models and a judge in `players/players.json`, keys in `AGENT_API_KEY_1`, `AGENT_API_KEY_2` and `AGENT_API_KEY_JUDGE`), and its template is `treatment-templates/duel`. See its README.
+`chess-duel` has its own template `treatment-templates/duel` too, with two players and no judge. The `arena-duel` blueprint is different: its arm is a duel (two models and a judge in `players/players.json`, keys in `AGENT_API_KEY_1`, `AGENT_API_KEY_2` and `AGENT_API_KEY_JUDGE`), and its template is `treatment-templates/duel`. See its README.
 
 For real suites to run, see [agenttrial-suites](https://github.com/hamednourhani/agenttrial-suites).
 

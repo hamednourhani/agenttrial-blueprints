@@ -1,0 +1,9 @@
+kind: Stage
+version: v1
+name: setup
+title: Setup (puts the board up for this game; no model, no network)
+spec:
+  environment: chess-image
+  timeout_seconds: 120
+  run:
+    command: [node, /opt/stage/referee.mjs, setup]

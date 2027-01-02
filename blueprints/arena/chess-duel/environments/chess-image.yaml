@@ -1,0 +1,12 @@
+kind: Environment
+version: v1
+name: chess-image
+title: Chess image (only the move stage needs the network to reach a model; the others run without it)
+spec:
+  type: container
+  image: agenttrial-chess-duel:dev
+  limits:
+    cpus: 1
+    memory: 512m
+  build:
+    dockerfile: images/chess/Dockerfile
