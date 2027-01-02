@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-SUMMED = ("legal", "illegal", "unreadable", "provider_error", "moves_asked", "first_try_legal",
+SUMMED = ("legal", "illegal", "unreadable", "cut_off", "provider_error", "moves_asked", "first_try_legal",
           "calls", "tokens_in", "tokens_out", "reasoning_tokens", "model_seconds", "points")
 
 
@@ -39,7 +39,10 @@ def read_tournament(experiment: Path) -> tuple[list[dict[str, Any]], list[str]]:
         models = {n: players[f"seat_{n}"]["model"] for n in ("1", "2")}
         if models["1"] == models["2"]:
             models["2"] += " (seat 2)"
-        for task in sorted(p for p in (run / "results" / "tasks").glob("*") if p.is_dir()):
+        # the suite's tasks, so a game that was never started is also listed
+        wanted = {p.stem for p in (experiment / "snapshot" / "tasks").glob("*.md")}
+        wanted |= {p.name for p in (run / "results" / "tasks").glob("*") if p.is_dir()}
+        for task in (run / "results" / "tasks" / name for name in sorted(wanted)):
             attempt = latest(task / "final", "attempt")
             result = attempt / "result" / "result.json" if attempt else None
             if result is None or not result.is_file() or "details" not in (doc := json.loads(result.read_text(encoding="utf-8"))):
@@ -47,6 +50,15 @@ def read_tournament(experiment: Path) -> tuple[list[dict[str, Any]], list[str]]:
                 continue
             games.append({"arm": arm.name, "game": task.name, "models": models, **doc["details"]})
     return games, unfinished
+
+
+def restart_cost(experiment: Path) -> float:
+    """What was paid in games that stalled and were started again: not part of any game's numbers."""
+    total = 0.0
+    for result in experiment.glob("runs/*/run-*/results/stalled/**/move/**/result.json"):
+        usage = json.loads(result.read_text(encoding="utf-8")).get("usage") or {}
+        total += sum(v for k, v in usage.items() if k.startswith("cost_seat_"))
+    return total
 
 
 def standings(games: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -61,7 +73,7 @@ def standings(games: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
             elif game["winner"] is not None:
                 row["wins" if str(game["winner"]) == number else "losses"] += 1
             for key in SUMMED:
-                row[key] += seat[key]
+                row[key] += seat.get(key, 0)
             # one unknown cost makes the sum unknown: never count it as zero
             row["cost"] = None if row["cost"] is None or seat["cost"] is None else row["cost"] + seat["cost"]
     return table
@@ -102,6 +114,7 @@ def totals(games: list[dict[str, Any]]) -> dict[str, Any]:
         "Moves": sum(g["plies"] for g in games),
         "Illegal attempts": sum(s["illegal"] for s in seats),
         "Unreadable answers": sum(s["unreadable"] for s in seats),
+        "Replies cut off at the token limit": sum(s.get("cut_off", 0) for s in seats),
         "Forfeits": sum(g["ended_by"] == "forfeit" for g in games),
         "Checkmates": sum(g["ended_by"] == "checkmate" for g in games),
         "Draws": sum(g["winner"] == 0 for g in games),
@@ -116,16 +129,16 @@ def totals(games: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def section(title: str, games: list[dict[str, Any]], unfinished: list[str]) -> list[str]:
+def section(title: str, games: list[dict[str, Any]], unfinished: list[str], restarts: float) -> list[str]:
     table = standings(games)
     lines = [f"## {title}", "", "### Standings", "",
              "| # | Model | Games | Won | Drawn | Lost | Points | Illegal | Unreadable | Legal first try | "
-             "Tokens in | Tokens out | Model time | Cost |",
-             "| ---: | --- |" + " ---: |" * 12]
+             "Cut off | Tokens in | Tokens out | Model time | Cost |",
+             "| ---: | --- |" + " ---: |" * 13]
     for place, (name, r) in enumerate(ranking(table), 1):
         lines.append(f"| {place} | {name} | {r['games']} | {r['wins']} | {r['draws']} | {r['losses']} | {r['points']:g} | "
                      f"{r['illegal']} | {r['unreadable']} | {share(r['first_try_legal'], r['moves_asked'])} | "
-                     f"{r['tokens_in']:,} | {r['tokens_out']:,} | {clock(r['model_seconds'])} | {money(r['cost'])} |")
+                     f"{r['cut_off']} | {r['tokens_in']:,} | {r['tokens_out']:,} | {clock(r['model_seconds'])} | {money(r['cost'])} |")
     lines += ["", winner_line(table), "", "### Every game", "",
               "| Pair | Game | White | Black | Winner | How it ended | Moves | Game time | Tokens white | Tokens black | Cost |",
               "| --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |"]
@@ -140,6 +153,8 @@ def section(title: str, games: list[dict[str, Any]], unfinished: list[str]) -> l
                      f"{b['tokens_in'] + b['tokens_out']:,} | {money(cost)} |")
     lines += ["", "### Tournament totals", "", "| | Total |", "| --- | ---: |"]
     lines += [f"| {k} | {v:,} |" if isinstance(v, int) else f"| {k} | {v} |" for k, v in totals(games).items()]
+    if restarts:
+        lines += ["", f"Also paid, in games that stalled and started again: {money(restarts)}"]
     if unfinished:
         lines += ["", f"**Unfinished games, not counted: {', '.join(unfinished)}**"]
     return [*lines, ""]
@@ -150,7 +165,7 @@ def report(named: list[tuple[str, Path]]) -> str:
     for title, folder in named:
         games, unfinished = read_tournament(folder)
         every.append((title, games))
-        lines += section(title, games, unfinished)
+        lines += section(title, games, unfinished, restart_cost(folder))
     if len(every) > 1:
         columns = [totals(games) for _, games in every]
         lines += ["## Side by side", "", "| | " + " | ".join(t for t, _ in every) + " |",

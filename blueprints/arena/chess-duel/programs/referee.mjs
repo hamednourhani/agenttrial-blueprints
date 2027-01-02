@@ -195,6 +195,10 @@ function referee() {
     seconds: answer.seconds,
     usage: answer.usage || {},
     at: Date.now() / 1000,
+    fen: chess.fen(), // the position the model was asked about
+    reply: answer.reply ?? "",
+    finish_reason: answer.finish_reason ?? null,
+    served_model: answer.served_model ?? null,
     verdict: "",
   };
   if (answer.status === "provider_error") attempt.verdict = "provider_error";

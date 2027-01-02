@@ -204,7 +204,8 @@ So a model's side can never change the board: only the referee writes it.
 | --- | --- |
 | `state/state.json` | what the next move needs: FEN, text board, side and seat to move, moves so far, legal moves, refused attempts |
 | `answers/move.json` | the last answer: the move, the raw reply, seconds, tokens |
-| `game/game.json` | the whole record: every attempt with its verdict, time and tokens, and the result |
+| `answers/thinking/<task>/` | the thinking text of each try (`SAVE_THINKING`) |
+| `game/game.json` | the whole record: every attempt with its position, reply, verdict, time and tokens, and the result |
 | `game/game.pgn` | the game for any chess viewer |
 | `final/<task>/` | `summary.md`, `score.json`, `game.pgn` of each game |
 
@@ -280,6 +281,7 @@ The value is frozen with the arm, so a new value is a new arm.
 | Variable | Stage | Default | Meaning |
 | --- | --- | --- | --- |
 | `SHOW_LEGAL_MOVES` | `move` | `false` | give the model the list of legal moves |
+| `SAVE_THINKING` | `move` | `true` | keep the model's thinking text, where the provider returns it |
 | `REQUEST_TIMEOUT` | `move` | `300` | seconds for one model call |
 | `PROVIDER_RETRIES` | `move` | `3` | retries after a provider error |
 | `MAX_RESPONSE_TOKENS` | `move` | `16000` | most output tokens for one answer |
@@ -347,6 +349,15 @@ python3 scripts/chess-standings.py "With the guide=<runs>/with-guide" "Without=<
 
 Two kinds of time: **model time** is the time spent waiting for answers, **game time** is from the board
 going up to the last move, containers starting included.
+
+### Pages to read the games
+
+```bash
+python3 scripts/chess-games.py <out folder> "with-guide=<runs>/with-guide" "without-guide=<runs>/without-guide"
+```
+
+One page per game: every attempt (refused ones too) with time and thinking tokens, a replay link to
+Lichess, and a `.pgn` file for any chess viewer. `README.md` in the out folder lists all games.
 
 ## When something goes wrong
 

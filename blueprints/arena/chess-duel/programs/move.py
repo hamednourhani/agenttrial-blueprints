@@ -2,13 +2,15 @@
 
 It reads state/state.json (the position, never a verdict of its own), asks the model, and writes
 answers/move.json. It does not judge: the referee does. With SHOW_LEGAL_MOVES=true the prompt also
-lists every legal move. A provider that cannot be reached is recorded as `provider_error`.
+lists every legal move. With SAVE_THINKING the model's thinking, where the provider returns it, is
+kept in answers/thinking/<task>/try-NNN.txt. A provider that cannot be reached is recorded as `provider_error`.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 from typing import Any
 
 import model
@@ -70,6 +72,7 @@ def main() -> None:
     ws = workspace()
     try:
         show_legal = env_bool("SHOW_LEGAL_MOVES", False)
+        save_thinking = env_bool("SAVE_THINKING", True)
         state = read_json(ws / "state" / "state.json")
         if not isinstance(state, dict) or state.get("over"):
             raise ValueError("there is no game to move in: did setup run?")
@@ -87,9 +90,14 @@ def main() -> None:
     seconds = round(got["seconds"], 2)
     write_json(ws / "answers" / "move.json", {
         "try": attempt, "seat": seat, "status": status, "move": move, "seconds": seconds,
-        "reply": (got["text"] or "")[:2000], "finish_reason": got["finish_reason"],
+        "reply": (got["text"] or "")[:2000], "finish_reason": got["finish_reason"], "served_model": got["served_model"],
         "usage": {k.removesuffix(f"_seat_{seat}"): v for k, v in got["usage"].items()},
     })
+    if save_thinking and got.get("thinking"):
+        unit = re.sub(r"[^A-Za-z0-9_.-]", "_", os.environ.get("AGENTTRIAL_UNIT", "")).strip(".") or "game"
+        thoughts = ws / "answers" / "thinking" / unit / f"try-{attempt:03d}.txt"
+        thoughts.parent.mkdir(parents=True, exist_ok=True)
+        thoughts.write_text(got["thinking"], encoding="utf-8")
     usage = {"seconds": seconds, f"seconds_seat_{seat}": seconds, **got["usage"]}
     write_result("pass", f"seat {seat} answered {move or status}",
                  {"seat": seat, "status": status, "move": move, "error": got["error"], "show_legal_moves": show_legal,

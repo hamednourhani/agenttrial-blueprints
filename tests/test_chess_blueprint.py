@@ -265,7 +265,54 @@ def test_the_standings_name_a_winner_give_totals_and_list_unfinished_games(progr
     out = subprocess.run(
         [sys.executable, str(ROOT / "scripts/chess-standings.py"), f"Guide={with_guide}", f"No guide={without}"],
         check=True, capture_output=True, text=True).stdout
-    assert "| 1 | b | 1 | 1 | 0 | 0 | 1 |" in out and "**Winner: b**" in out
+    assert "| 1 | b | 1 | 1 | 0 | 0 | 1 |" in out and "| Replies cut off at the token limit | 0 | 0 |" in out and "**Winner: b**" in out
     assert "Unfinished games, not counted: a-vs-b game_02" in out
     assert "## Side by side" in out and "| Forfeits | 0 | 1 |" in out and "| Winner | b | b |" in out
     assert "| Cost | unknown | unknown |" in out
+
+
+def test_the_game_pages_show_every_attempt_and_the_saved_thinking(programs: Path, tmp_path: Path) -> None:
+    game = Game(programs, tmp_path / "game")
+    game.play(["e2e5", *FOOLS_MATE])
+    game.final()
+    exp = tmp_path / "exp"
+    (exp / "arms/a-vs-b/players").mkdir(parents=True)
+    (exp / "arms/a-vs-b/players/players.json").write_text(
+        json.dumps({"seat_1": {"model": "a"}, "seat_2": {"model": "b"}}), encoding="utf-8")
+    run = exp / "workspaces/a-vs-b/run-01"
+    shutil.copytree(game.ws, run)
+    (run / "answers/thinking/game_01").mkdir(parents=True)
+    (run / "answers/thinking/game_01/try-001.txt").write_text("I push the e pawn far", encoding="utf-8")
+    out = tmp_path / "games"
+    subprocess.run([sys.executable, str(ROOT / "scripts/chess-games.py"), str(out), f"guide={exp}"], check=True)
+    page = (out / "guide/a-vs-b-game_01.md").read_text(encoding="utf-8")
+    assert "**b wins (checkmate)**" in page and "lichess.org/analysis/pgn/f3_e5_g4_Qh4#)" in page
+    assert "| 1 | a | white | e2e5 | **no: illegal** |" in page and "Qh4# (d8h4) | yes" in page
+    assert (out / "guide/a-vs-b-game_01-thinking/try-001.txt").read_text() == "I push the e pawn far"
+    assert "| guide | [a-vs-b](guide/a-vs-b-game_01.md) |" in (out / "README.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(("fen", "move", "san"), [
+    ("7k/P7/8/8/8/8/8/K7 w - - 0 1", "a7a8q", "a8=Q+"),
+    ("4k3/8/8/8/8/8/8/4K2R w K - 0 1", "e1g1", "O-O"),
+    ("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1", "e5d6", "exd6"),
+])
+def test_promotion_castling_and_en_passant_are_played(
+        programs: Path, tmp_path: Path, fen: str, move: str, san: str) -> None:
+    game = Game(programs, tmp_path, fen=fen)
+    assert game.play([move])["details"]["verdict"] == "legal"
+    assert game.state()["history"] == [san]
+
+
+def test_a_reply_cut_off_at_the_token_limit_is_counted_as_such(programs: Path, tmp_path: Path) -> None:
+    game = Game(programs, tmp_path, env={"AGENT_API_KEY_1": KEY_1, "MAX_ATTEMPTS_PER_MOVE": "1"})
+    game.stage("referee.mjs", "setup")
+    reply = completion({"role": "assistant", "content": "", "reasoning_content": "still thinking"})
+    reply["choices"][0]["finish_reason"] = "length"
+    with serve(lambda body, headers: (200, reply)) as server:
+        _arm_players(game, server.base_url)
+        game.tries = 1
+        game.stage("move.py")
+    game.stage("referee.mjs", "referee")
+    assert game.final()["usage"]["cut_off_seat_1"] == 1
+    assert (game.ws / "answers/thinking/game_01/try-001.txt").read_text(encoding="utf-8") == "still thinking"

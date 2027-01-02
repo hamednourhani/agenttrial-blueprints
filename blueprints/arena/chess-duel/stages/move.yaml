@@ -9,6 +9,7 @@ spec:
     command: [python, /opt/stage/move.py]
     env:
       SHOW_LEGAL_MOVES: "false"
+      SAVE_THINKING: "true"
       REQUEST_TIMEOUT: "300"
       PROVIDER_RETRIES: "3"
       MAX_RESPONSE_TOKENS: "16000"

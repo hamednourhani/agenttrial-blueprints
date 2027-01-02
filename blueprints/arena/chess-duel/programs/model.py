@@ -125,7 +125,10 @@ def reply(ws: Path, label: str, stub_key: str, system: str, prompt: str) -> dict
                 "usage": {f"calls_{suffix}": 1, f"infra_errors_{suffix}": 1}, "served_model": None,
                 "finish_reason": None}
     choice = (payload.get("choices") or [{}])[0]
-    text = str((choice.get("message") or {}).get("content") or "")
+    message = choice.get("message") or {}
+    text = str(message.get("content") or "")
+    # the model's own thinking, where the provider returns it (the field name differs)
+    thinking = str(message.get("reasoning_content") or message.get("reasoning") or "")
     usage = {f"calls_{suffix}": 1, **usage_of(payload, cfg, suffix)}
     return {"ok": True, "text": text, "error": None, "seconds": time.monotonic() - started, "usage": usage,
-            "served_model": payload.get("model"), "finish_reason": choice.get("finish_reason")}
+            "served_model": payload.get("model"), "finish_reason": choice.get("finish_reason"), "thinking": thinking}

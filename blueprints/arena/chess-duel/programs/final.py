@@ -37,6 +37,8 @@ def tally(game: dict[str, Any], points: dict[str, float]) -> dict[str, Any]:
         outcome = None if winner is None else "draw" if winner == 0 else "win" if winner == seat else "loss"
         seats[seat] = {
             **count,
+            # replies that hit the token limit: such a failed try is the limit's doing, not the chess
+            "cut_off": sum(a.get("finish_reason") == "length" for a in mine),
             "moves_asked": len(first),
             "first_try_legal": sum(v == "legal" for v in first.values()),
             "points": 0.0 if outcome is None else points[outcome],
@@ -74,14 +76,14 @@ def main() -> None:
                              **{f"ended_by_{name}": int(t["ended_by"] == name) for name in ENDINGS}}
     for number, seat in t["seats"].items():
         usage.update({f"{key}_seat_{number}": seat[key] for key in
-                      ("points", "wins", "legal", "illegal", "unreadable", "moves_asked", "first_try_legal")})
+                      ("points", "wins", "legal", "illegal", "unreadable", "cut_off", "moves_asked", "first_try_legal")})
         usage[f"provider_errors_seat_{number}"] = seat["provider_error"]
     outcome = "no result" if winner is None else "draw" if winner == 0 else f"seat {winner} wins"
     how = t["ended_by"] + (f", tie-break on {t['tiebreak']}" if t["tiebreak"] else "")
     summary = f"{outcome} ({how}) after {t['plies']} moves; points: seat 1 {s1['points']:g}, seat 2 {s2['points']:g}"
     lines = ["# Result of the game", "", summary, "", "| | seat 1 | seat 2 |", "| --- | ---: | ---: |",
              f"| colour | {s1['color']} | {s2['color']} |"]
-    for label, key in (("legal moves", "legal"), ("illegal attempts", "illegal"), ("unreadable answers", "unreadable"),
+    for label, key in (("legal moves", "legal"), ("illegal attempts", "illegal"), ("unreadable answers", "unreadable"), ("replies cut off at the token limit", "cut_off"),
                        ("legal on the first try", "first_try_legal"), ("provider errors", "provider_error"),
                        ("model calls", "calls"), ("input tokens", "tokens_in"), ("output tokens", "tokens_out"),
                        ("thinking tokens (part of output)", "reasoning_tokens"), ("model seconds", "model_seconds"),
@@ -94,6 +96,7 @@ def main() -> None:
     unit = re.sub(r"[^A-Za-z0-9_.-]", "_", os.environ.get("AGENTTRIAL_UNIT", "")).strip(".") or "game"
     out = ws / "final" / unit
     write_json(out / "score.json", t)
+    write_json(out / "game.json", game)  # the next game overwrites game/, so each game keeps its record
     (out / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     shutil.copyfile(ws / "game" / "game.pgn", out / "game.pgn")
     write_result("pass", summary, t, usage)
