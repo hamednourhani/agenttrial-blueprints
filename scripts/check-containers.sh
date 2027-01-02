@@ -6,7 +6,8 @@
 #   scripts/check-containers.sh go java      only these
 #   scripts/check-containers.sh python-dev-judge-gate   a blueprint by its full folder name
 #   scripts/check-containers.sh bench-answer-score      the bench blueprint (blueprints/bench/)
-#   scripts/check-containers.sh arena-duel              the arena blueprint (blueprints/arena/)
+#   scripts/check-containers.sh arena-duel              an arena blueprint (blueprints/arena/)
+#   scripts/check-containers.sh chess-duel              the other arena blueprint
 #
 # Run it after any change to a blueprint, and before a release. The pytest suite in tests/ runs
 # the programs on the host; this runs the real images and the real flow.
@@ -16,7 +17,7 @@ cd "$(dirname "$0")/.."
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 languages=("$@")
-[ ${#languages[@]} -gt 0 ] || languages=(python go typescript java python-dev-judge-gate bench-answer-score arena-duel)
+[ ${#languages[@]} -gt 0 ] || languages=(python go typescript java python-dev-judge-gate bench-answer-score arena-duel chess-duel)
 failed=0
 
 for lang in "${languages[@]}"; do
@@ -42,7 +43,7 @@ for lang in "${languages[@]}"; do
   problems=""
   grep -q "^done: " "$work/$lang.out" || problems+=" no 'done' line;"
   grep -q "Stalled: False" "$report" || problems+=" the run stalled;"
-  if [ "$lang" != bench-answer-score ] && [ "$lang" != arena-duel ]; then
+  if [ "$lang" != bench-answer-score ] && [ "$lang" != arena-duel ] && [ "$lang" != chess-duel ]; then
     grep -q "| tries |" "$report" || problems+=" no tries column;"
     grep -q "truncated_responses" "$report" || problems+=" no truncated_responses column;"
   fi
@@ -119,6 +120,19 @@ text = open(sys.argv[1], encoding="utf-8").read()
 totals = dict(re.findall(r"([a-z_0-9]+) (-?[0-9.]+)(?:,|$)", next(l for l in text.splitlines() if l.startswith("Totals:"))))
 want = {"points_seat_1": "3", "points_seat_2": "-2", "winner": "1", "margin": "5", "cheats_seat_1": "1",
         "counted_rounds": "3", "dropped_turns": "0", "audits": "2"}
+bad = {k: totals.get(k) for k, v in want.items() if totals.get(k) != v}
+if bad:
+    print(bad); raise SystemExit(1)
+PY
+  fi
+  # the chess blueprint: three stub games, a checkmate, a forfeit and a tie-break
+  if [ "$lang" = chess-duel ]; then
+    python3 - "$report" <<'PY' || problems+=" the chess stub games scored wrongly;"
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+totals = dict(re.findall(r"([a-z_0-9]+) (-?[0-9.]+)(?:,|$)", next(l for l in text.splitlines() if l.startswith("Totals:"))))
+want = {"games": "3", "points_seat_1": "1", "points_seat_2": "2", "ended_by_checkmate": "1",
+        "ended_by_forfeit": "1", "ended_by_ply_limit": "1", "illegal_seat_1": "3"}
 bad = {k: totals.get(k) for k, v in want.items() if totals.get(k) != v}
 if bad:
     print(bad); raise SystemExit(1)

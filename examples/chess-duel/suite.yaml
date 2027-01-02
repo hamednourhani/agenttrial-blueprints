@@ -1,0 +1,13 @@
+kind: Suite
+version: v2
+name: example-chess-duel
+spec:
+  blueprint: chess-duel
+  description: Three tiny games with a stub arm, one ending in checkmate after one illegal move, one in a forfeit and one at the move limit with a tie-break
+  tasks:
+  - id: game_01
+    file: tasks/game_01.md
+  - id: game_02
+    file: tasks/game_02.md
+  - id: game_03
+    file: tasks/game_03.md

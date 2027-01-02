@@ -1,0 +1,17 @@
+kind: Stage
+version: v1
+name: referee
+title: Referee (checks the move with the chess library, applies it, decides if the game is over; no model, no network)
+spec:
+  environment: chess-image
+  timeout_seconds: 300
+  run:
+    command: [node, /opt/stage/referee.mjs, referee]
+    env:
+      MAX_PLIES: "80"
+      MAX_ATTEMPTS_PER_MOVE: "3"
+      TIEBREAK: "material,illegal"
+      PIECE_VALUES: "p=1,n=3,b=3,r=5,q=9"
+      CLAIM_DRAWS: "true"
+      STOP_AFTER_PROVIDER_ERRORS: "3"
+      LOOP_CEILING: "600"

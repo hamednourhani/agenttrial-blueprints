@@ -1,0 +1,10 @@
+{
+  "seat_1": {
+    "model": "stub-seat-1",
+    "base_url": "http://stub.invalid/v1"
+  },
+  "seat_2": {
+    "model": "stub-seat-2",
+    "base_url": "http://stub.invalid/v1"
+  }
+}

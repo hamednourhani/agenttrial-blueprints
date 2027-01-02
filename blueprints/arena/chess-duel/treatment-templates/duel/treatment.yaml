@@ -1,0 +1,13 @@
+kind: Treatment
+version: v6
+name: duel
+spec:
+  description: "Template: one pair of models. Copy this folder, rename it to your arm name, set `name` to the same, and fill in players/players.json. Change a limit or show the legal moves with run.env (see the blueprint README). The suite is the same for every arm."
+  stages:
+    move:
+      read_add: [players]
+      run:
+        env:
+          SHOW_LEGAL_MOVES: "false"
+  files:
+    - {from: players, to: players}

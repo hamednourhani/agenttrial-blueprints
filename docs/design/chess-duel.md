@@ -1,6 +1,6 @@
 # Design: chess-duel blueprint
 
-Status: proposal. Nothing here is built or run.
+Status: built, not run with real models. The [blueprint README](../../blueprints/arena/chess-duel/README.md) is what counts where the two differ.
 
 Two models play chess. The blueprint runs the game and judges every move. The models only choose moves.
 
@@ -142,7 +142,7 @@ The game is also saved as PGN in `final/`.
 ## Chess library and license
 
 Decision: use `chess.js` (BSD-2-Clause, no dependencies). Do not write the rules by hand.
-The referee and the final stage are then JavaScript, and the image needs Node.
+The setup and referee stages are then JavaScript, and the image needs Node.
 This repository has no license file, so a copyleft library is avoided.
 
 | Library | License (package registry, checked 2027-01-02) | Use |

@@ -1,0 +1,20 @@
+kind: Flow
+version: v1
+name: default
+spec:
+  task:
+    - stage: setup
+      read: [task.md]
+      write: [state, game]
+    - loop:
+        max_tries: 600
+        stages:
+          - stage: move
+            read: [task.md, state]
+            write: [answers]
+          - stage: referee
+            read: [state, game, answers]
+            write: [state, game]
+    - stage: final
+      read: [game]
+      write: [final]

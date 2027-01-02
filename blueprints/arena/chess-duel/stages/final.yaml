@@ -1,0 +1,13 @@
+kind: Stage
+version: v1
+name: final
+title: Final (counts the game, writes the score and the summary; no model, no network)
+spec:
+  environment: chess-image
+  timeout_seconds: 300
+  run:
+    command: [python, /opt/stage/final.py]
+    env:
+      WIN_POINTS: "1"
+      DRAW_POINTS: "0.5"
+      LOSS_POINTS: "0"
