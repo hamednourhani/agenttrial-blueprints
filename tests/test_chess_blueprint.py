@@ -118,6 +118,14 @@ def test_the_example_suite_validates_with_the_stub_arm() -> None:
     assert main(["validate", str(EXAMPLE), "--blueprint", str(BP), "--arm", "stub"]) == 0
 
 
+def test_the_readme_lists_every_setting_with_its_default() -> None:
+    readme = (BP / "README.md").read_text(encoding="utf-8")
+    for path in sorted((BP / "stages").glob("*.yaml")):
+        for name, default in _yaml(path)["run"].get("env", {}).items():
+            row = next((line for line in readme.splitlines() if line.startswith("| `") and f"`{name}`" in line.split("|")[1]), "")
+            assert f"`{default}`" in row, name
+
+
 # --- games -------------------------------------------------------------------------------------
 
 
