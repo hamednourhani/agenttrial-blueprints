@@ -31,6 +31,27 @@ def name_of(label: str) -> str:
     return f"seat_{label}"
 
 
+def limit(value: Any) -> int | None:
+    """A limit as a whole number, or None when it is switched off with "none"."""
+    text = str(value).strip().lower()
+    if text == "none":
+        return None
+    number = int(text)
+    if number < 1:
+        raise ValueError(f"a limit is a positive number or none, not '{value}'")
+    return number
+
+
+def token_limit(cfg: dict[str, Any]) -> int | None:
+    """The most output tokens of one reply: the player's own value, else MAX_RESPONSE_TOKENS."""
+    return limit(cfg.get("max_response_tokens") or os.environ.get("MAX_RESPONSE_TOKENS", "").strip() or 16000)
+
+
+def time_limit() -> int | None:
+    """The seconds one model call may take (REQUEST_TIMEOUT)."""
+    return limit(os.environ.get("REQUEST_TIMEOUT", "").strip() or 240)
+
+
 def player(ws: Path, label: str) -> dict[str, Any]:
     """The player of a label; ValueError when the arm did not set one (an operator mistake)."""
     cfg = (read_json(ws / "players" / "players.json") or {}).get(name_of(label))
@@ -59,8 +80,10 @@ def _post(cfg: dict[str, Any], label: str, system: str, prompt: str) -> dict[str
     body: dict[str, Any] = {
         "model": cfg["model"],
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
-        "max_tokens": int(cfg.get("max_response_tokens") or env_int("MAX_RESPONSE_TOKENS", 16000)),
     }
+    tokens = token_limit(cfg)
+    if tokens is not None:
+        body["max_tokens"] = tokens
     if temp.lower() != "none":
         body["temperature"] = float(temp)
     body.update(cfg.get("request_extra") or {})
@@ -69,7 +92,7 @@ def _post(cfg: dict[str, Any], label: str, system: str, prompt: str) -> dict[str
         headers["Authorization"] = f"Bearer {os.environ[key_of(label)]}"
     url = f"{normalize_base_url(str(cfg.get('base_url', '')))}/chat/completions"
     retries = env_int("PROVIDER_RETRIES", 3)
-    timeout = float(os.environ.get("REQUEST_TIMEOUT", "240"))
+    timeout = time_limit()
     last = "no attempt"
     with httpx.Client() as client:
         for attempt in range(retries + 1):

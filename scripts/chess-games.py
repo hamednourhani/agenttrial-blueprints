@@ -87,7 +87,10 @@ def page(entry: dict[str, Any], experiment: Path, out: Path, title: str, stem: s
         lines += [f"[PGN]({stem}.pgn)", ""]
     lines += ["| Move | Who | Colour | Answer | Played? | Seconds | Thinking tokens | Thinking |",
               "| ---: | --- | --- | --- | --- | ---: | ---: | --- |"]
-    played = 0
+    before = len(game.get("opening", []))
+    if before:
+        lines[-2:-2] = [f"The game starts after {before} moves that were already played.", ""]
+    played = before
     for a in game["attempts"]:
         shown = a["move"] or "-"
         if a["verdict"] == "legal":
@@ -101,7 +104,7 @@ def page(entry: dict[str, Any], experiment: Path, out: Path, title: str, stem: s
             (out / name).parent.mkdir(parents=True, exist_ok=True)
             (out / name).write_text(text.read_text(encoding="utf-8"), encoding="utf-8")
             link = f"[read]({name})"
-        number = (a["ply"] + 1) // 2
+        number = (before + a["ply"] + 1) // 2
         lines.append(f"| {number} | {models[a['seat']]} | {a['color']} | {shown} | {verdict} | {a['seconds']:g} | "
                      f"{a['usage'].get('reasoning_tokens', 0):,} | {link} |")
     return "\n".join(lines) + "\n"

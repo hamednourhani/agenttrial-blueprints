@@ -30,10 +30,21 @@ def history_text(history: list[str], white_moved_first: bool) -> str:
     return " ".join(f"{number}. {pair}" for number, pair in enumerate(pairs, 1)) or "none yet"
 
 
-def prompt_for(state: dict[str, Any], show_legal: bool) -> str:
+def limits_hint(tokens: int | None, seconds: int | None) -> str:
+    """What the player is told about its limits; nothing when there are none."""
+    parts = ([f"{tokens:,} output tokens, your thinking included"] if tokens else []) + (
+        [f"{seconds} seconds"] if seconds else [])
+    if not parts:
+        return ""
+    return (f"Limits for this answer: at most {' and '.join(parts)}. If you go over, no move is received "
+            "and the attempt is lost. Plan your thinking so that you answer well within this.")
+
+
+def prompt_for(state: dict[str, Any], show_legal: bool, hint: str = "") -> str:
     history = state["history"]
     white_first = (state["color"] == "white") == (len(history) % 2 == 0)
     lines = [
+        *([hint, ""] if hint else []),
         f"You play {state['color']}. It is your move.",
         "",
         f"Position (FEN): {state['fen']}",
@@ -73,18 +84,20 @@ def main() -> None:
     try:
         show_legal = env_bool("SHOW_LEGAL_MOVES", False)
         save_thinking = env_bool("SAVE_THINKING", True)
+        show_limits = env_bool("SHOW_LIMITS", True)
         state = read_json(ws / "state" / "state.json")
         if not isinstance(state, dict) or state.get("over"):
             raise ValueError("there is no game to move in: did setup run?")
         seat = int(state["seat"])
         attempt = int(os.environ["AGENTTRIAL_TRY"])
-        if not os.environ.get("STUB_SCRIPT", "").strip():
-            model.player(ws, str(seat))
+        stub = os.environ.get("STUB_SCRIPT", "").strip()
+        cfg = {} if stub else model.player(ws, str(seat))
+        hint = limits_hint(model.token_limit(cfg), model.time_limit()) if show_limits else ""
     except (ValueError, KeyError) as exc:
         write_result("error", f"cannot start: {str(exc)[:300]}")
         return
     key = f"{os.environ.get('AGENTTRIAL_UNIT', '')}:{attempt}"
-    got = model.reply(ws, str(seat), key, SYSTEM, prompt_for(state, show_legal))
+    got = model.reply(ws, str(seat), key, SYSTEM, prompt_for(state, show_legal, hint))
     move = parse_move(got["text"]) if got["ok"] else None
     status = "provider_error" if not got["ok"] else "ok" if move else "unreadable"
     seconds = round(got["seconds"], 2)
@@ -100,7 +113,7 @@ def main() -> None:
         thoughts.write_text(got["thinking"], encoding="utf-8")
     usage = {"seconds": seconds, f"seconds_seat_{seat}": seconds, **got["usage"]}
     write_result("pass", f"seat {seat} answered {move or status}",
-                 {"seat": seat, "status": status, "move": move, "error": got["error"], "show_legal_moves": show_legal,
+                 {"seat": seat, "status": status, "move": move, "error": got["error"], "show_legal_moves": show_legal, "limits_hint": hint,
                   "served_model": got["served_model"], "finish_reason": got["finish_reason"]}, usage)
 
 

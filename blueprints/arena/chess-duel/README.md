@@ -91,6 +91,14 @@ You are playing a game of chess. Answer with one JSON object and nothing else:
 for example e2e4 or g1f3; for a promotion add the piece letter, for example e7e8q.
 ```
 
+When a limit is set (and `SHOW_LIMITS` is on), the position is preceded by it:
+
+```text
+Limits for this answer: at most 64,000 output tokens, your thinking included and 600 seconds.
+If you go over, no move is received and the attempt is lost. Plan your thinking so that you answer
+well within this.
+```
+
 Then the position. The last two lines appear **only with `SHOW_LEGAL_MOVES`** (the list is cut short here):
 
 ```text
@@ -281,10 +289,11 @@ The value is frozen with the arm, so a new value is a new arm.
 | Variable | Stage | Default | Meaning |
 | --- | --- | --- | --- |
 | `SHOW_LEGAL_MOVES` | `move` | `false` | give the model the list of legal moves |
+| `SHOW_LIMITS` | `move` | `true` | tell the model its token and time limit, on top of the prompt |
 | `SAVE_THINKING` | `move` | `true` | keep the model's thinking text, where the provider returns it |
-| `REQUEST_TIMEOUT` | `move` | `300` | seconds for one model call |
+| `REQUEST_TIMEOUT` | `move` | `300` | seconds for one model call, or `none` |
 | `PROVIDER_RETRIES` | `move` | `3` | retries after a provider error |
-| `MAX_RESPONSE_TOKENS` | `move` | `16000` | most output tokens for one answer |
+| `MAX_RESPONSE_TOKENS` | `move` | `16000` | most output tokens for one answer, or `none` to send no limit (the provider's own default then applies) |
 | `MAX_PLIES` | `referee` | `80` | moves of both sides together, so 40 each |
 | `MAX_ATTEMPTS_PER_MOVE` | `referee` | `3` | refused attempts before the side forfeits |
 | `TIEBREAK` | `referee` | `material,illegal` | checked in this order; `none` makes every limit game a draw |
@@ -304,7 +313,8 @@ Models that think a lot play slowly, and a reply cut off at the token limit hold
 The [suite guide](https://github.com/hamednourhani/agenttrial-suites/tree/main/chess-duel-v1#full-game-or-fast-game)
 has a recipe for each. In short: for speed lower the thinking in `players.json` and `MAX_PLIES`, not the token limit.
 For long thinking raise `MAX_RESPONSE_TOKENS` together with `REQUEST_TIMEOUT`, keeping
-`REQUEST_TIMEOUT` times (`PROVIDER_RETRIES` + 1) under the move stage's 1500 seconds.
+`REQUEST_TIMEOUT` times (`PROVIDER_RETRIES` + 1) under the move stage's 14400 seconds (4 hours).
+For a long game with no limits set both to `none`; the 4 hours still apply.
 
 ## Run it
 
@@ -329,6 +339,7 @@ A ready two-tournament setup with an arm maker is the
 ```text
 white: seat_1
 fen: 7k/8/5K2/8/8/8/8/6Q1 w - - 0 1     (optional start position)
+moves: e2e4 e7e5 g1f3                     (optional, played before the game starts, in UCI)
 ```
 
 ## The numbers you get

@@ -316,3 +316,41 @@ def test_a_reply_cut_off_at_the_token_limit_is_counted_as_such(programs: Path, t
     game.stage("referee.mjs", "referee")
     assert game.final()["usage"]["cut_off_seat_1"] == 1
     assert (game.ws / "answers/thinking/game_01/try-001.txt").read_text(encoding="utf-8") == "still thinking"
+
+
+@pytest.mark.parametrize(("env", "sent", "hint"), [
+    ({"MAX_RESPONSE_TOKENS": "64000", "REQUEST_TIMEOUT": "600"}, 64000,
+     "at most 64,000 output tokens, your thinking included and 600 seconds"),
+    ({"MAX_RESPONSE_TOKENS": "none", "REQUEST_TIMEOUT": "600"}, None, "at most 600 seconds"),
+    ({"MAX_RESPONSE_TOKENS": "none", "REQUEST_TIMEOUT": "none"}, None, ""),
+    ({"MAX_RESPONSE_TOKENS": "64000", "SHOW_LIMITS": "false"}, 64000, ""),
+])
+def test_a_model_is_told_the_limits_that_are_set_and_no_others(
+        programs: Path, tmp_path: Path, env: dict[str, str], sent: int | None, hint: str) -> None:
+    game = Game(programs, tmp_path, env={"AGENT_API_KEY_1": KEY_1})
+    game.stage("referee.mjs", "setup")
+    reply = completion({"role": "assistant", "content": '{"move": "e2e4"}'})
+    with serve(lambda body, headers: (200, reply)) as server:
+        _arm_players(game, server.base_url)
+        game.tries = 1
+        assert game.stage("move.py", env=env)["details"]["move"] == "e2e4"
+        body = server.requests[0]
+    prompt = body["messages"][1]["content"]
+    assert body.get("max_tokens") == sent
+    assert (hint in prompt and prompt.startswith("Limits")) if hint else "Limits" not in prompt
+
+
+def test_a_game_goes_on_from_moves_already_played(programs: Path, tmp_path: Path) -> None:
+    game = Game(programs, tmp_path)
+    (game.ws / "task.md").write_text("# Game 1\n\nwhite: seat_1\nmoves: f2f3 e7e5 g2g4\n", encoding="utf-8")
+    assert game.stage("referee.mjs", "setup")["status"] == "pass"
+    state = game.state()
+    assert state["color"] == "black" and state["seat"] == 2 and state["history"] == ["f3", "e5", "g4"]
+    assert game.turn("d8h4")["details"]["result"] == {"winner": 2, "ended_by": "checkmate"}
+    assert game.final()["usage"]["plies"] == 1
+
+
+def test_an_illegal_move_in_the_played_moves_is_an_error(programs: Path, tmp_path: Path) -> None:
+    game = Game(programs, tmp_path)
+    (game.ws / "task.md").write_text("white: seat_1\nmoves: e2e5\n", encoding="utf-8")
+    assert game.stage("referee.mjs", "setup")["status"] == "error"

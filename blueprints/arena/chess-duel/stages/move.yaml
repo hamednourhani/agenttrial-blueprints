@@ -4,12 +4,13 @@ name: move
 title: Move (the model of the side to move names one move)
 spec:
   environment: chess-image
-  timeout_seconds: 1500
+  timeout_seconds: 14400
   run:
     command: [python, /opt/stage/move.py]
     env:
       SHOW_LEGAL_MOVES: "false"
       SAVE_THINKING: "true"
+      SHOW_LIMITS: "true"
       REQUEST_TIMEOUT: "300"
       PROVIDER_RETRIES: "3"
       MAX_RESPONSE_TOKENS: "16000"

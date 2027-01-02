@@ -74,8 +74,15 @@ function readTask() {
   if (!white) throw new Error("the task file needs a line 'white: seat_1' or 'white: seat_2'");
   const fen = /^fen:\s*(.+?)\s*$/m.exec(text);
   const chess = fen ? new Chess(fen[1]) : new Chess();
+  const startFen = chess.fen();
+  // moves already played before this game: it goes on from there, with that history
+  const opening = (/^moves:\s*(.+?)\s*$/m.exec(text)?.[1] ?? "").split(/\s+/).filter(Boolean);
+  for (const move of opening) {
+    if (!uciMoves(chess).includes(move)) throw new Error(`the task's moves line has an illegal move: ${move}`);
+    chess.move({ from: move.slice(0, 2), to: move.slice(2, 4), promotion: move[4] });
+  }
   if (chess.isGameOver()) throw new Error("the start position is already over");
-  return { whiteSeat: Number(white[1]), startFen: chess.fen() };
+  return { whiteSeat: Number(white[1]), startFen, opening };
 }
 
 const seatOf = (game, color) => (color === "w" ? game.white_seat : 3 - game.white_seat);
@@ -83,8 +90,9 @@ const uciMoves = (chess) => chess.moves({ verbose: true }).map((m) => m.from + m
 
 function replay(game) {
   const chess = new Chess(game.start_fen);
-  for (const a of game.attempts.filter((x) => x.verdict === "legal")) {
-    chess.move({ from: a.move.slice(0, 2), to: a.move.slice(2, 4), promotion: a.move[4] });
+  const played = game.attempts.filter((x) => x.verdict === "legal").map((x) => x.move);
+  for (const move of [...(game.opening ?? []), ...played]) {
+    chess.move({ from: move.slice(0, 2), to: move.slice(2, 4), promotion: move[4] });
   }
   return chess;
 }
@@ -170,8 +178,8 @@ function judge(game, chess, attempt, rules, tries) {
 
 function setup() {
   const task = readTask();
-  const game = { white_seat: task.whiteSeat, start_fen: task.startFen, started: Date.now() / 1000, attempts: [], result: null };
-  const chess = new Chess(task.startFen);
+  const game = { white_seat: task.whiteSeat, start_fen: task.startFen, opening: task.opening, started: Date.now() / 1000, attempts: [], result: null };
+  const chess = replay(game);
   writeGame(game, chess);
   writeState(game, chess);
   writeResult("pass", `the board is up; seat ${task.whiteSeat} has white`);
