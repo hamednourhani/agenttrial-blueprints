@@ -56,7 +56,7 @@ The rules of chess are not explained.
 
 ## Settings
 
-Every setting is an environment variable with a default in its stage file.
+Every limit and rule number is an environment variable with a default in its stage file.
 An arm changes one in its `treatment.yaml`, so no code changes.
 The value is frozen and recorded with the arm; a new value is a new arm.
 
@@ -68,7 +68,12 @@ The value is frozen and recorded with the arm; a new value is a new arm.
 | `CLAIM_DRAWS` | `referee` | true | threefold repetition and the fifty-move rule end the game |
 | `STOP_AFTER_PROVIDER_ERRORS` | `referee` | 3 | the game ends with no result; this is not a forfeit |
 | `SHOW_LEGAL_MOVES` | `move` | false | the model gets the list of legal moves |
-| `LOOP_CEILING` | `referee` | 600 | the same number as the loop `max_tries` in the flow |
+| `LOOP_CEILING` | `referee` | 600 | the same number as the loop limit |
+| `PIECE_VALUES` | `referee` | `p=1,n=3,b=3,r=5,q=9` | piece points for the `material` tie-break |
+| `REQUEST_TIMEOUT` | `move` | 300 | seconds for one model call |
+| `PROVIDER_RETRIES` | `move` | 3 | retries after a provider error |
+| `MAX_RESPONSE_TOKENS` | `move` | 16000 | most output tokens for one answer |
+| `WIN_POINTS`, `DRAW_POINTS`, `LOSS_POINTS` | `final` | 1, 0.5, 0 | points for the standings |
 
 Override example, in an arm:
 
@@ -88,9 +93,11 @@ The tie-break is used only when a game reaches `MAX_PLIES`:
 
 The report says when a winner came from the tie-break.
 
-The loop limit lives in the flow and is not a variable.
+The loop limit is not a variable: it is `max_tries` in the flow, and `agenttrial run --max-tries` replaces it.
+Pass the same number as `LOOP_CEILING`.
+The stage `timeout_seconds` is also fixed in the stage file, so it is set generously.
 The referee stops with an error at the start if `MAX_PLIES` times `MAX_ATTEMPTS_PER_MOVE`
-is over `LOOP_CEILING`, and a test checks that `LOOP_CEILING` equals `max_tries`.
+is over `LOOP_CEILING`, and a test checks that the default `LOOP_CEILING` equals `max_tries`.
 The defaults need at most 240 model calls per game; 200 plies need at most 600.
 
 ## The arm
@@ -99,12 +106,27 @@ One arm is one pair of models with one way of asking.
 `players/players.json` holds `seat_1` and `seat_2`.
 Keys are passed by name, as in `arena-duel`.
 
-Compare two arms that differ only in `SHOW_LEGAL_MOVES`.
+The guide is the setting `SHOW_LEGAL_MOVES`, off by default.
 
 ## The suite
 
 One task per game. The task says which seat plays white and may give a start position (FEN).
 Give each seat white equally often.
+
+## The two tournaments
+
+Four models, each playing each other: 6 pairs.
+Each pair plays 2 games, one with each model as white: 12 games per tournament, 24 in total.
+
+| Tournament | `SHOW_LEGAL_MOVES` | What the model gets |
+| --- | --- | --- |
+| A: with the guide | true | the position and the list of legal moves |
+| B: without the guide | false | the position only |
+
+Each tournament is its own experiment, with one arm per pair.
+The two use the same four models, suite and settings; only `SHOW_LEGAL_MOVES` differs.
+
+Standings per tournament: total points, then fewer illegal attempts. Every table ends with a total and a winner.
 
 ## The report
 
@@ -141,7 +163,17 @@ Keep the copyright notice of `chess.js` in the image, and pin its version.
 1. Blueprint with an example suite and a free `stub` arm: a short game that has one illegal move,
    one forfeit and one checkmate, plus tests. Update the README table and `CHANGELOG.md`.
 2. One cheap real game, to see the length and the cost.
-3. Fix the number of games, then run both arms.
+3. Show the prices and the cost estimate, then run tournament A and tournament B.
+4. Publish both runs and write a daily post.
+
+## The post
+
+- The design of the game, with the flow diagram.
+- Links to the blueprint, the suite and both runs.
+- The winners and the top N of each tournament.
+- With and without the guide, side by side: illegal attempts, forfeits, draws, game length,
+  who won, time and cost.
+- A note that this is a game to try the design on, not a ranking of models.
 
 ## Limits
 
@@ -155,6 +187,6 @@ Keep the copyright notice of `chess.js` in the image, and pin its version.
 
 ## Open choices
 
-- Which two models.
-- How many games per arm.
+- Which four models.
+- Whether 2 games per pair is right.
 - Whether three attempts and 80 plies are right.
