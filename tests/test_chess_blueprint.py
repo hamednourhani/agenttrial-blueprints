@@ -286,7 +286,7 @@ def test_the_game_pages_show_every_attempt_and_the_saved_thinking(programs: Path
     out = tmp_path / "games"
     subprocess.run([sys.executable, str(ROOT / "scripts/chess-games.py"), str(out), f"guide={exp}"], check=True)
     page = (out / "guide/a-vs-b-game_01.md").read_text(encoding="utf-8")
-    assert "**b wins (checkmate)**" in page and "lichess.org/analysis/pgn/f3_e5_g4_Qh4#)" in page
+    assert "**b wins (checkmate)**" in page and "lichess.org/analysis/pgn/f3_e5_g4_Qh4%23)" in page
     assert "| 1 | a | white | e2e5 | **no: illegal** |" in page and "Qh4# (d8h4) | yes" in page
     assert (out / "guide/a-vs-b-game_01-thinking/try-001.txt").read_text() == "I push the e pawn far"
     assert "| guide | [a-vs-b](guide/a-vs-b-game_01.md) |" in (out / "README.md").read_text(encoding="utf-8")

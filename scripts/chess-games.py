@@ -15,6 +15,7 @@ import re
 import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 MARK = {"legal": "yes", "illegal": "**no: illegal**", "unreadable": "**no: unreadable**",
         "provider_error": "no answer: provider error"}
@@ -81,7 +82,7 @@ def page(entry: dict[str, Any], experiment: Path, out: Path, title: str, stem: s
     lines = [f"# {models[white]} (white) vs {models[3 - white]} (black)", "",
              f"{title}, {entry['task']}. **{outcome(game, models)}**", ""]
     if moves and "fen" not in entry["pgn"].lower():
-        lines += [f"[Replay on Lichess](https://lichess.org/analysis/pgn/{'_'.join(moves)}) | [PGN]({stem}.pgn)", ""]
+        lines += [f"[Replay on Lichess](https://lichess.org/analysis/pgn/{quote('_'.join(moves))}) | [PGN]({stem}.pgn)", ""]
     else:
         lines += [f"[PGN]({stem}.pgn)", ""]
     lines += ["| Move | Who | Colour | Answer | Played? | Seconds | Thinking tokens | Thinking |",
