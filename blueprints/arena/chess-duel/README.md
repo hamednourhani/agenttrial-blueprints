@@ -11,6 +11,7 @@ A referee that uses **no model** checks every move, keeps the board and decides 
 - [How it is wired](#how-it-is-wired)
 - [Arms: who plays](#arms-who-plays)
 - [Settings](#settings)
+- [Full game or fast game](#full-game-or-fast-game)
 - [Run it](#run-it)
 - [The numbers you get](#the-numbers-you-get)
 - [When something goes wrong](#when-something-goes-wrong)
@@ -294,6 +295,14 @@ The value is frozen with the arm, so a new value is a new arm.
 `MAX_PLIES` times `MAX_ATTEMPTS_PER_MOVE` may not be over `LOOP_CEILING`. To go over 600, raise
 `LOOP_CEILING` and pass the same number to `agenttrial run --max-tries`.
 A bad value stops the game with an error at the first referee step.
+
+## Full game or fast game
+
+Models that think a lot play slowly, and a reply cut off at the token limit holds no move.
+The [suite guide](https://github.com/hamednourhani/agenttrial-suites/tree/main/chess-duel-v1#full-game-or-fast-game)
+has a recipe for each. In short: for speed lower the thinking in `players.json` and `MAX_PLIES`, not the token limit.
+For long thinking raise `MAX_RESPONSE_TOKENS` together with `REQUEST_TIMEOUT`, keeping
+`REQUEST_TIMEOUT` times (`PROVIDER_RETRIES` + 1) under the move stage's 1500 seconds.
 
 ## Run it
 
